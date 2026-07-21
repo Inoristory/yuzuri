@@ -1,0 +1,21 @@
+node_modules/
+out/
+release/
+dist/
+
+# Local runtime and tool state
+.reasonix/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+
+# Local environment overrides
+.env
+.env.*
+!.env.example
+
+# OS metadata
+.DS_Store
+Thumbs.db

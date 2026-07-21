@@ -1,0 +1,79 @@
+{
+  "name": "yuzuri",
+  "version": "1.0.0",
+  "description": "YUZURI - 二次元游戏启动器",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "predev": "node scripts/prepare-dev.cjs",
+    "dev": "node ./node_modules/electron-vite/bin/electron-vite.js dev",
+    "build": "node ./node_modules/electron-vite/bin/electron-vite.js build",
+    "preview": "node ./node_modules/electron-vite/bin/electron-vite.js preview",
+    "start": "node ./node_modules/electron-vite/bin/electron-vite.js preview",
+    "postinstall": "electron-builder install-app-deps",
+    "build:win": "npm run build && electron-builder --win --config",
+    "typecheck": "vue-tsc --noEmit -p src/renderer/tsconfig.json"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild",
+      "vue-demi"
+    ]
+  },
+  "dependencies": {
+    "@electron-toolkit/utils": "^4.0.0",
+    "fzstd": "^0.1.1",
+    "pinia": "^2.1.7",
+    "protobufjs": "^8.7.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.0.4",
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3",
+    "electron-vite": "^2.1.0",
+    "typescript": "^5.4.5",
+    "vite": "^5.2.11",
+    "vue": "^3.4.27",
+    "vue-tsc": "^2.0.16"
+  },
+  "build": {
+    "appId": "com.acg.launcher",
+    "productName": "YUZURI",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/games.json",
+        "to": "games.json"
+      },
+      {
+        "from": "resources/icons",
+        "to": "icons"
+      },
+      {
+        "from": "resources/backgrounds",
+        "to": "backgrounds"
+      },
+      {
+        "from": "resources/companies",
+        "to": "companies"
+      },
+      {
+        "from": "resources/tools",
+        "to": "tools"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "resources/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

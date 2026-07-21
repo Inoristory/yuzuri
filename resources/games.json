@@ -1,0 +1,294 @@
+{
+  "companies": {
+    "miHoYo": {
+      "name": "\u7c73\u54c8\u6e38",
+      "nameEn": "miHoYo"
+    },
+    "Kuro": {
+      "name": "\u5e93\u6d1b",
+      "nameEn": "Kuro Games"
+    },
+    "Hypergryph": {
+      "name": "\u9e70\u89d2",
+      "nameEn": "Hypergryph"
+    }
+  },
+  "games": [
+    {
+      "id": "honkai3",
+      "name": "\u5d29\u574f3",
+      "nameEn": "Honkai Impact 3rd",
+      "company": "miHoYo",
+      "exeNames": [
+        "BH3.exe"
+      ],
+      "pathPatterns": [
+        "Program Files\\miHoYo\\??3",
+        "miHoYo\\??3",
+        "Games\\??3",
+        "Program Files\\Honkai Impact 3rd",
+        "Honkai Impact 3rd",
+        "miHoYo Launcher\\games\\Honkai Impact 3rd",
+        "HoYoPlay\\games\\Honkai Impact 3rd"
+      ],
+      "registryKeys": [
+        "HKCU\\Software\\miHoYo\\??3"
+      ],
+      "configIniPaths": [
+        "config.ini"
+      ],
+      "servers": [
+        {
+          "id": "cn",
+          "name": "\u56fd\u670d"
+        },
+        {
+          "id": "global",
+          "name": "\u56fd\u9645\u670d"
+        }
+      ]
+    },
+    {
+      "id": "genshin",
+      "name": "\u539f\u795e",
+      "nameEn": "Genshin Impact",
+      "company": "miHoYo",
+      "exeNames": [
+        "GenshinImpact.exe",
+        "YuanShen.exe"
+      ],
+      "pathPatterns": [
+        "Program Files\\miHoYo\\??",
+        "miHoYo\\??",
+        "Games\\??",
+        "Program Files\\Genshin Impact",
+        "Genshin Impact",
+        "miHoYo Launcher\\games\\Genshin Impact Game",
+        "HoYoPlay\\games\\Genshin Impact Game"
+      ],
+      "registryKeys": [
+        "HKCU\\Software\\miHoYo\\??",
+        "HKCU\\Software\\miHoYo\\Genshin Impact",
+        "HKCU\\Software\\Cognosphere\\Genshin Impact"
+      ],
+      "configIniPaths": [
+        "config.ini"
+      ],
+      "servers": [
+        {
+          "id": "cn",
+          "name": "\u56fd\u670d"
+        },
+        {
+          "id": "global",
+          "name": "\u56fd\u9645\u670d"
+        },
+        {
+          "id": "bilibili",
+          "name": "Bilibili"
+        }
+      ]
+    },
+    {
+      "id": "starrail",
+      "name": "\u5d29\u574f\uff1a\u661f\u7a79\u94c1\u9053",
+      "nameEn": "Honkai: Star Rail",
+      "company": "miHoYo",
+      "exeNames": [
+        "StarRail.exe"
+      ],
+      "pathPatterns": [
+        "Program Files\\miHoYo\\???????",
+        "miHoYo\\???????",
+        "Games\\???????",
+        "Program Files\\Star Rail",
+        "Star Rail",
+        "miHoYo Launcher\\games\\Star Rail Game",
+        "HoYoPlay\\games\\Star Rail Game"
+      ],
+      "registryKeys": [
+        "HKCU\\Software\\miHoYo\\???????",
+        "HKCU\\Software\\Cognosphere\\Star Rail"
+      ],
+      "configIniPaths": [
+        "config.ini"
+      ],
+      "servers": [
+        {
+          "id": "cn",
+          "name": "\u56fd\u670d"
+        },
+        {
+          "id": "global",
+          "name": "\u56fd\u9645\u670d"
+        },
+        {
+          "id": "bilibili",
+          "name": "Bilibili"
+        }
+      ]
+    },
+    {
+      "id": "zzz",
+      "name": "\u7edd\u533a\u96f6",
+      "nameEn": "Zenless Zone Zero",
+      "company": "miHoYo",
+      "exeNames": [
+        "ZenlessZoneZero.exe"
+      ],
+      "pathPatterns": [
+        "Program Files\\miHoYo\\???",
+        "miHoYo\\???",
+        "Games\\???",
+        "Program Files\\ZenlessZoneZero",
+        "ZenlessZoneZero",
+        "miHoYo Launcher\\games\\ZenlessZoneZero Game",
+        "HoYoPlay\\games\\ZenlessZoneZero Game"
+      ],
+      "registryKeys": [
+        "HKCU\\Software\\miHoYo\\???",
+        "HKCU\\Software\\Cognosphere\\ZenlessZoneZero"
+      ],
+      "configIniPaths": [
+        "config.ini"
+      ],
+      "servers": [
+        {
+          "id": "cn",
+          "name": "\u56fd\u670d"
+        },
+        {
+          "id": "global",
+          "name": "\u56fd\u9645\u670d"
+        },
+        {
+          "id": "bilibili",
+          "name": "Bilibili"
+        }
+      ]
+    },
+    {
+      "id": "punishing",
+      "name": "\u6218\u53cc\u5e15\u5f25\u4ec0",
+      "nameEn": "Punishing: Gray Raven",
+      "company": "Kuro",
+      "exeNames": [
+        "PGR.exe",
+        "Punishing.exe"
+      ],
+      "pathPatterns": [
+        "Program Files\\Kuro\\?????",
+        "Kuro\\?????",
+        "Games\\?????",
+        "Program Files\\Punishing Gray Raven",
+        "Punishing Gray Raven",
+        "Kuro Games\\Punishing Gray Raven",
+        "Kuro Games\\PGR",
+        "PGR Game",
+        "PGR"
+      ],
+      "registryKeys": [],
+      "configIniPaths": [],
+      "servers": [
+        {
+          "id": "cn",
+          "name": "\u56fd\u670d"
+        },
+        {
+          "id": "global",
+          "name": "\u56fd\u9645\u670d"
+        }
+      ]
+    },
+    {
+      "id": "wutheringwaves",
+      "name": "\u9e23\u6f6e",
+      "nameEn": "Wuthering Waves",
+      "company": "Kuro",
+      "exeNames": [
+        "Wuthering Waves.exe",
+        "Client.exe"
+      ],
+      "pathPatterns": [
+        "Kuro\\??",
+        "Kuro Games\\Wuthering Waves\\game",
+        "Kuro Games\\Wuthering Waves",
+        "Program Files\\Kuro\\??",
+        "Program Files\\Kuro Games\\Wuthering Waves\\game",
+        "Program Files\\Kuro Games\\Wuthering Waves",
+        "Games\\??",
+        "Games\\Wuthering Waves",
+        "??",
+        "Wuthering Waves"
+      ],
+      "registryKeys": [],
+      "configIniPaths": [],
+      "servers": [
+        {
+          "id": "cn",
+          "name": "\u56fd\u670d"
+        },
+        {
+          "id": "global",
+          "name": "\u56fd\u9645\u670d"
+        }
+      ]
+    },
+    {
+      "id": "arknights",
+      "name": "\u660e\u65e5\u65b9\u821f",
+      "nameEn": "Arknights",
+      "company": "Hypergryph",
+      "exeNames": [
+        "Arknights.exe"
+      ],
+      "pathPatterns": [
+        "Program Files\\Hypergryph\\????",
+        "Hypergryph\\????",
+        "Games\\????",
+        "Program Files\\Arknights",
+        "Arknights"
+      ],
+      "registryKeys": [],
+      "configIniPaths": [],
+      "servers": [
+        {
+          "id": "cn",
+          "name": "\u56fd\u670d"
+        },
+        {
+          "id": "global",
+          "name": "\u56fd\u9645\u670d"
+        }
+      ]
+    },
+    {
+      "id": "endfield",
+      "name": "\u660e\u65e5\u65b9\u821f\uff1a\u7ec8\u672b\u5730",
+      "nameEn": "Arknights: Endfield",
+      "company": "Hypergryph",
+      "exeNames": [
+        "Endfield.exe"
+      ],
+      "pathPatterns": [
+        "Program Files\\Hypergryph\\????????",
+        "Hypergryph\\????????",
+        "Games\\????????",
+        "Program Files\\Endfield",
+        "Endfield"
+      ],
+      "registryKeys": [],
+      "configIniPaths": [],
+      "servers": [
+        {
+          "id": "cn",
+          "name": "\u56fd\u670d"
+        },
+        {
+          "id": "global",
+          "name": "\u56fd\u9645\u670d"
+        }
+      ]
+    }
+  ]
+}
