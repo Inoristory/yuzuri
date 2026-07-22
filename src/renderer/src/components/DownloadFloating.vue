@@ -19,8 +19,7 @@
         <div class="fp-body">
           <div class="fp-bar-track">
             <div class="fp-bar-fill" :style="{ width: barPercent + '%' }" />
-            <div class="fp-bar-glint" />
-          </div>
+        </div>
 
           <div class="fp-stats">
             <div class="fp-stat-row">
@@ -82,7 +81,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 
 const props = defineProps<{
   gameName: string
@@ -168,7 +167,7 @@ const currentPhaseLabel = computed(() => {
   const labelMap: Record<string, string> = {
     download: '正在下载...',
     verify: '正在验证文件...',
-    extract: '??????...',
+    extract: '\u6b63\u5728\u89e3\u538b\u6587\u4ef6...',
     done: '\u4e0b\u8f7d\u5b8c\u6210'
   }
   return labelMap[props.progress.phase] ?? ''
@@ -295,10 +294,6 @@ function formatSpeed(bytesPerSec: number): string {
   background: linear-gradient(90deg, var(--accent-cyan, #7ad7e5), var(--accent-teal, #4cc9f0));
   border-radius: 2px;
   transition: width 0.4s ease;
-}
-
-.fp-bar-glint {
-  display: none;
 }
 
 .fp-stats {

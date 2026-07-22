@@ -12,19 +12,19 @@
       <button class="empty-state-action" @click="store.refreshGames()">&#x91CD;&#x65B0;&#x626B;&#x63CF;</button>
     </div>
 
-    <div v-else class="company-list">
+    <div v-else class="company-list" :class="`company-count-${store.companies.length}`">
       <CompanyBanner
         v-for="(company, index) in store.companies"
         :key="company.id"
         :company="company"
         :index="index"
+        :class="{ 'company-featured': index === 0 }"
       />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useGameStore } from '../stores/game'
 import CompanyBanner from './CompanyBanner.vue'
 
@@ -41,6 +41,7 @@ const store = useGameStore()
   user-select: none;
   background: transparent;
 }
+.company-selector::before { display: none; }
 
 .library-kicker {
   position: absolute;
@@ -98,7 +99,9 @@ const store = useGameStore()
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 24px clamp(18px, 4vw, 52px) clamp(20px, 3vw, 36px);
+  padding: 68px clamp(18px, 4vw, 52px) clamp(20px, 3vw, 36px);
+  position: relative;
+  z-index: 1;
 }
 
 .company-list:hover :deep(.company-panel:not(:hover)) {
@@ -124,9 +127,10 @@ const store = useGameStore()
   max-width: min(860px, calc(100% - 40px));
   padding: 6px;
   overflow-x: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: rgba(10, 17, 23, 0.88);
+  border: 1px solid rgba(216, 194, 122, 0.24);
+  border-left: 3px solid var(--accent-green);
+  border-radius: 2px;
+  background: rgba(17, 22, 21, 0.94);
   box-shadow: 0 16px 34px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
@@ -135,9 +139,9 @@ const store = useGameStore()
   z-index: 5;
   gap: 8px;
   padding: 8px 14px;
-  border: 1px solid rgba(122, 215, 229, 0.28);
-  border-radius: 999px;
-  background: rgba(17, 22, 27, 0.9);
+  border: 1px solid rgba(143, 183, 166, 0.32);
+  border-radius: 2px;
+  background: rgba(18, 26, 25, 0.96);
   color: var(--accent-cyan);
   font-size: 11px;
 }
@@ -171,8 +175,8 @@ const store = useGameStore()
   min-height: 28px;
   padding: 6px 10px;
   border: 0;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.05);
+  border-radius: 2px;
+  background: rgba(226, 220, 183, 0.055);
   color: var(--text-secondary);
   cursor: pointer;
   font-size: 12px;
@@ -180,47 +184,59 @@ const store = useGameStore()
 }
 
 .recent-game:hover,
-.resume-game:hover { background: rgba(255, 255, 255, 0.1); color: var(--text-primary); }
+.resume-game:hover { background: rgba(216, 194, 122, 0.14); color: var(--text-primary); }
 .resume-game { color: var(--accent-green); }
-.recent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-green); }
+.recent-dot { width: 6px; height: 6px; border-radius: 0; transform: rotate(45deg); background: var(--accent-orange); }
 
 @media (max-width: 760px) {
-  .company-list { gap: 6px; padding: 18px 12px 12px; }
+  .company-list { gap: 6px; padding: 58px 12px 12px; }
 }
 </style>
 
 <style scoped>
-
-
-.recent-strip { border-radius: 2px; border-color: rgba(216, 194, 122, 0.24); border-left: 3px solid var(--accent-green); background: rgba(17, 22, 21, 0.94); }
-.recent-game, .resume-game { border-radius: 2px; background: rgba(226, 220, 183, 0.055); }
-.recent-game:hover, .resume-game:hover { background: rgba(216, 194, 122, 0.14); color: var(--text-primary); }
-.resume-game { color: var(--accent-green); }
-.recent-dot { border-radius: 0; transform: rotate(45deg); background: var(--accent-orange); }
-.detection-banner { border-radius: 2px; border-color: rgba(143, 183, 166, 0.32); background: rgba(18, 26, 25, 0.96); color: var(--accent-cyan); }
-
-</style>
-
-<style scoped>
-.company-selector::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 190px;
-  z-index: 2;
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgba(14, 19, 20, 0.26) 0%, rgba(14, 19, 20, 0.12) 36%, rgba(14, 19, 20, 0) 100%);
+/* Publisher gallery layout: one featured publisher plus a compact secondary rail. */
+.company-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 72px;
 }
-.company-list { position: relative; z-index: 1; }
-</style>
 
-<style scoped>
-.company-selector::before { display: none; }
-</style>
+.company-list :deep(.company-panel) {
+  min-height: 0;
+  flex: none;
+}
 
-<style scoped>
-.company-list { padding-top: 68px; }
-@media (max-width: 760px) { .company-list { padding-top: 58px; } }
+.company-list :deep(.company-featured) {
+  grid-row: 1 / span 2;
+}
+
+.company-list.company-count-1 :deep(.company-featured) {
+  grid-column: 1 / -1;
+}
+
+.company-list.company-count-2 :deep(.company-panel:nth-child(2)) {
+  grid-row: 1 / span 2;
+}
+
+.company-list:hover :deep(.company-panel:not(:hover)) {
+  flex-grow: 0;
+  filter: none;
+}
+
+@media (max-width: 760px) {
+  .company-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 62px;
+  }
+
+  .company-list :deep(.company-panel),
+  .company-list :deep(.company-featured) {
+    min-height: 164px;
+    grid-row: auto;
+  }
+}
 </style>

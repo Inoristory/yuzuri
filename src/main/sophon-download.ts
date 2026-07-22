@@ -2,10 +2,11 @@ import { decompress } from 'fzstd'
 import { createHash } from 'crypto'
 import { openSync, writeSync, closeSync } from 'fs'
 import { mkdir, rename, unlink } from 'fs/promises'
-import { dirname, join } from 'path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import * as protobuf from 'protobufjs'
 import * as https from 'https'
 import { logger } from './logger'
+import { GAME_META, LAUNCHER_IDS, DOWNLOAD_CONCURRENCY, SPEED_TRACKER_WINDOW_MS, PROGRESS_REPORT_THROTTLE_MS } from '../shared/constants'
 
 const PROTO_DEF = 'syntax = "proto3";\npackage Starward.RPC.GameInstall;\nmessage SophonChunkManifest { repeated SophonChunkFile chuncks = 1; }\nmessage SophonChunkFile { string file = 1; repeated SophonChunk chunks = 2; bool is_folder = 3; int64 size = 4; string md5 = 5; }\nmessage SophonChunk { string id = 1; string uncompressed_md5 = 2; int64 offset = 3; int64 compressed_size = 4; int64 uncompressed_size = 5; int64 unknown = 6; string compressed_md5 = 7; }'
 
@@ -60,21 +61,6 @@ export interface DownloadProgress {
   speed: number
   filesCompleted: number
   totalFiles: number
-}
-
-const LAUNCHER_IDS: Record<string, string> = {
-  cn: 'jGHBHlcOq1',
-  global: 'VYTpXlbWo8',
-  bilibili_genshin: 'umfgRO5gh5',
-  bilibili_starrail: '6P5gHMNyK3',
-  bilibili_zzz: 'xV0f4r1GT0',
-}
-
-const GAME_META: Record<string, { cn: string; global: string; bilibili?: string }> = {
-  honkai3: { cn: 'osvnlOc0S8', global: '5TIVvvcwtM' },
-  genshin: { cn: '1Z8W5NHUQb', global: 'gopR6Cufr3', bilibili: 'T2S0Gz4Dr2' },
-  starrail: { cn: '64kMb5iAWu', global: '4ziysqXOQ8', bilibili: 'EdtUqXfCHh' },
-  zzz: { cn: 'x6znKlJ0xK', global: 'U5hbdsT9W7', bilibili: 'HXAFlmYa17' },
 }
 
 let ProtoRoot: protobuf.Root | null = null
@@ -142,16 +128,22 @@ export class SophonDownloader {
   private audioLang: string[]
   private branch: GameBranch | null = null
   private chunkBuild: ChunkBuild | null = null
-  private concurrency = 4
+  private concurrency = DOWNLOAD_CONCURRENCY
+  private speedLimitBytesPerSecond = 0
+  private verifyFiles = true
+  private throttleWindowStartedAt = Date.now()
+  private throttleWindowBytes = 0
   private _paused = false
   private _resumeWaiters: (() => void)[] = []
   private _cancelled = false
 
-  constructor(gameId: string, server: string | null, targetDir: string, audioLang: string[] = []) {
+  constructor(gameId: string, server: string | null, targetDir: string, audioLang: string[] = [], options: { speedLimitBytesPerSecond?: number; verifyFiles?: boolean } = {}) {
     this.gameId = gameId
     this.server = server
     this.targetDir = targetDir
     this.audioLang = audioLang
+    this.speedLimitBytesPerSecond = Number.isFinite(options.speedLimitBytesPerSecond) ? Math.max(0, options.speedLimitBytesPerSecond || 0) : 0
+    this.verifyFiles = options.verifyFiles !== false
   }
 
   get isPaused(): boolean { return this._paused }
@@ -244,8 +236,26 @@ export class SophonDownloader {
     return files
   }
 
+  private async throttle(bytes: number): Promise<void> {
+    if (this.speedLimitBytesPerSecond <= 0 || bytes <= 0) return
+    const now = Date.now()
+    if (now - this.throttleWindowStartedAt >= 1000) {
+      this.throttleWindowStartedAt = now
+      this.throttleWindowBytes = 0
+    }
+    this.throttleWindowBytes += bytes
+    const expectedElapsed = (this.throttleWindowBytes / this.speedLimitBytesPerSecond) * 1000
+    const actualElapsed = Date.now() - this.throttleWindowStartedAt
+    const waitMs = Math.ceil(expectedElapsed - actualElapsed)
+    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs))
+  }
   async assembleFile(file: SophonFile, installDir: string, chunkUrlPrefix: string, onChunkDownloaded?: (bytes: number) => void): Promise<void> {
-    const fullPath = join(installDir, file.file)
+    const installRoot = resolve(installDir)
+    const fullPath = resolve(installRoot, file.file)
+    const relativePath = relative(installRoot, fullPath)
+    if (!relativePath || relativePath === '..' || relativePath.startsWith('..' + sep) || isAbsolute(relativePath)) {
+      throw new Error('Unsafe manifest path from remote manifest')
+    }
     const tmpPath = fullPath + '_tmp'
     await mkdir(dirname(fullPath), { recursive: true })
 
@@ -258,6 +268,7 @@ export class SophonDownloader {
 
         const url = `${chunkUrlPrefix}/${chunk.id}`
         const compressed = await httpGet(url)
+        await this.throttle(compressed.length)
         if (compressed.length !== chunk.compressedSize) {
           logger.warn('sophon', `  Chunk ${chunk.id}: expected ${chunk.compressedSize} bytes, got ${compressed.length}`)
         }
@@ -270,7 +281,7 @@ export class SophonDownloader {
       closeSync(fd)
     }
 
-    if (file.md5) {
+    if (file.md5 && this.verifyFiles) {
       const hash = createHash('md5')
       const fs = await import('fs')
       const stream = fs.createReadStream(tmpPath)
@@ -313,8 +324,12 @@ export class SophonDownloader {
     const speedTracker = new SpeedTracker()
     let downloadedBytes = 0
     let filesCompleted = 0
+    let lastProgressReport = 0
 
-    const reportProgress = () => {
+    const reportProgress = (force = false) => {
+      const now = Date.now()
+      if (!force && now - lastProgressReport < PROGRESS_REPORT_THROTTLE_MS) return
+      lastProgressReport = now
       onProgress?.({
         phase: 'download',
         totalBytes: totalCompressedSize,
@@ -344,19 +359,12 @@ export class SophonDownloader {
             reportProgress()
           })
           filesCompleted++
-          reportProgress()
+          reportProgress(true)
         }
       })()))
     }
 
-    onProgress?.({
-      phase: 'done',
-      totalBytes: totalCompressedSize,
-      downloadedBytes: totalCompressedSize,
-      speed: 0,
-      filesCompleted: totalFiles,
-      totalFiles,
-    })
+    onProgress?.({ phase: 'done', totalBytes: totalCompressedSize, downloadedBytes: totalCompressedSize, speed: 0, filesCompleted: totalFiles, totalFiles })
 
     logger.info('sophon', `Download complete: ${filesCompleted} files`)
   }
@@ -379,27 +387,38 @@ export class SophonDownloader {
 }
 
 class SpeedTracker {
-  private samples: { bytes: number; time: number }[] = []
-  private windowMs = 5000
+  private ring: Float64Array
+  private head = 0
+  private count = 0
+  private windowMs = SPEED_TRACKER_WINDOW_MS
+  private bucketSize = 200
+
+  constructor() {
+    this.ring = new Float64Array(this.bucketSize * 2)
+  }
 
   addBytes(bytes: number) {
     const now = Date.now()
-    this.samples.push({ bytes, time: now })
-    const cutoff = now - this.windowMs
-    while (this.samples.length > 0 && this.samples[0].time < cutoff) {
-      this.samples.shift()
-    }
+    const idx = (this.head % this.bucketSize) * 2
+    this.ring[idx] = bytes
+    this.ring[idx + 1] = now
+    this.head++
+    if (this.count < this.bucketSize) this.count++
   }
 
   get bytesPerSecond(): number {
     const now = Date.now()
     const cutoff = now - this.windowMs
     let totalBytes = 0
+    const start = this.head - this.count
+    const end = this.head
     let earliest = now
-    for (const s of this.samples) {
-      if (s.time >= cutoff) {
-        totalBytes += s.bytes
-        if (s.time < earliest) earliest = s.time
+    for (let i = start; i < end; i++) {
+      const idx = (i % this.bucketSize) * 2
+      const time = this.ring[idx + 1]
+      if (time >= cutoff) {
+        totalBytes += this.ring[idx]
+        if (time < earliest) earliest = time
       }
     }
     const elapsed = (now - earliest) / 1000

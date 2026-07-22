@@ -51,9 +51,11 @@ class Logger {
       data: data !== undefined ? (typeof data === 'string' ? data : JSON.stringify(data)) : undefined
     }
     this.enqueue(entry)
-    BrowserWindow.getAllWindows().forEach(w => {
-      w.webContents.send('log-entry', entry)
-    })
+    if (level === 'INFO' || level === 'WARN' || level === 'ERROR') {
+      BrowserWindow.getAllWindows().forEach(w => {
+        w.webContents.send('log-entry', entry)
+      })
+    }
   }
 
   debug = (module: string, message: string, data?: unknown) => this.log('DEBUG', module, message, data)

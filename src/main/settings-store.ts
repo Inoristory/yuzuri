@@ -25,6 +25,12 @@ export interface PersistedSettings {
   hideAfterLaunch?: boolean
   launchOnStartup?: boolean
   useDynamicBackgrounds?: boolean
+  downloadPath?: string | null
+  screenshotPath?: string | null
+  autoVerifyDownloads?: boolean
+  downloadSpeedLimit?: number
+  screenshotFormat?: string
+  autoScreenshot?: boolean
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -90,8 +96,21 @@ function normalizeSettings(value: unknown): PersistedSettings {
     settings.recentGames = value.recentGames.filter((entry): entry is string => typeof entry === 'string')
   }
 
-  for (const key of ['closeToTray', 'hideAfterLaunch', 'launchOnStartup', 'useDynamicBackgrounds'] as const) {
+  for (const key of ['closeToTray', 'hideAfterLaunch', 'launchOnStartup', 'useDynamicBackgrounds', 'autoVerifyDownloads'] as const) {
     if (typeof value[key] === 'boolean') settings[key] = value[key]
+  }
+  for (const key of ['downloadPath', 'screenshotPath'] as const) {
+    const path = value[key]
+    if (path === null || (typeof path === 'string' && path.trim())) settings[key] = path === null ? null : path.trim()
+  }
+  if (typeof value.downloadSpeedLimit === 'number' && Number.isFinite(value.downloadSpeedLimit)) {
+    settings.downloadSpeedLimit = Math.max(0, Math.floor(value.downloadSpeedLimit))
+  }
+  if (typeof value.screenshotFormat === 'string' && ['png', 'avif', 'jpeg'].includes(value.screenshotFormat)) {
+    settings.screenshotFormat = value.screenshotFormat
+  }
+  if (typeof value.autoScreenshot === 'boolean') {
+    settings.autoScreenshot = value.autoScreenshot
   }
   for (const key of ['lastCompanyId', 'lastGameId'] as const) {
     const entry = value[key]
@@ -117,17 +136,15 @@ export class SettingsStore {
     return settings
   }
 
-  loadRaw(): string | null {
+  loadRaw(): string {
     for (const path of [this.settingsPath, this.backupPath]) {
       try {
-        const raw = readFileSync(path, 'utf-8')
-        const normalized = normalizeSettings(JSON.parse(raw))
-        return JSON.stringify(normalized)
+        return readFileSync(path, 'utf-8')
       } catch {
         // Try the backup when the primary settings file is unavailable or invalid.
       }
     }
-    return null
+    return '{}'
   }
 
   async save(serialized: string): Promise<PersistedSettings> {
@@ -153,14 +170,16 @@ export class SettingsStore {
     return `${this.settingsPath}.bak`
   }
 
-  private readFromDisk(): PersistedSettings {
-    const raw = this.loadRaw()
-    if (!raw) return {}
+  loadNormalized(): PersistedSettings {
     try {
-      return normalizeSettings(JSON.parse(raw))
+      return normalizeSettings(JSON.parse(this.loadRaw()))
     } catch {
       return {}
     }
+  }
+
+  private readFromDisk(): PersistedSettings {
+    return this.loadNormalized()
   }
 
   private async writeAtomically(serialized: string): Promise<void> {

@@ -9,6 +9,12 @@ const api = {
   close: () => ipcRenderer.send('window-close'),
   closeForce: () => ipcRenderer.send('window-close-force'),
   setAlwaysOnTop: (value: boolean) => ipcRenderer.send('window-set-always-on-top', value),
+  getSystemAccentColor: (): Promise<string | null> => ipcRenderer.invoke('get-system-accent-color'),
+  onSystemAccentColorChanged: (callback: (color: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, color: string) => callback(color)
+    ipcRenderer.on('system-accent-color-changed', listener)
+    return () => ipcRenderer.removeListener('system-accent-color-changed', listener)
+  },
 
   // Game operations
   getCompanies: (forceRefresh?: boolean): Promise<Company[]> => ipcRenderer.invoke('get-companies', forceRefresh),
@@ -108,6 +114,10 @@ const api = {
   // Game assets
   getGameAssets: (gameId: string): Promise<GameAssets | null> =>
     ipcRenderer.invoke('get-game-assets', gameId),
+
+  // Utilities
+  openExternal: (url: string) => ipcRenderer.invoke('open-external', url),
+  openLogsFolder: () => ipcRenderer.invoke('open-logs-folder'),
 
   // Logger
   getAppLogs: (limit?: number): Promise<LogEntry[]> => ipcRenderer.invoke('get-app-logs', limit ?? 500),

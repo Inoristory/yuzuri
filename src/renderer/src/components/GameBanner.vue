@@ -1,10 +1,10 @@
-<template>
+﻿<template>
   <div
     class="banner"
     :class="{ detected: props.game.exePath, invalid: store.invalidPaths[props.game.id] }"
     role="button"
     tabindex="0"
-    :aria-label="`选择 ${props.game.name}`"
+    :aria-label="`\u9009\u62E9 ${props.game.name}`"
     :style="{ animationDelay: `${props.index * 0.07}s` }"
     @click="selectGame"
     @keydown.enter="selectGame"
@@ -40,7 +40,7 @@
     </div>
 
 
-    <span class="banner-arrow" aria-hidden="true">→</span>
+    <span class="banner-arrow" aria-hidden="true">&rarr;</span>
   </div>
 </template>
 
@@ -59,7 +59,7 @@ const failedBg = ref(false)
 
 onMounted(() => {
   if (!store.gameAssets[props.game.id]) {
-    store.loadGameAssets(props.game.id)
+    void store.loadGameAssets(props.game.id).catch(() => {})
   }
 })
 
@@ -68,8 +68,8 @@ function markBgFailed() {
 }
 
 function statusLabel(game: GameInfo): string {
-  if (store.invalidPaths[game.id]) return '路径失效'
-  return game.exePath ? '已安装' : '未检测到'
+  if (store.invalidPaths[game.id]) return '\u8DEF\u5F84\u5931\u6548'
+  return game.exePath ? '\u5DF2\u5B89\u88C5' : '\u672A\u68C0\u6D4B\u5230'
 }
 
 function selectGame() {
@@ -86,9 +86,10 @@ function selectGame() {
   align-items: center;
   overflow: hidden;
   cursor: pointer;
-  border: 1px solid rgba(212, 227, 238, 0.1);
-  border-radius: var(--radius-md);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(226, 233, 221, 0.15);
+  border-radius: 2px;
+  background: #151b1b;
+  box-shadow: inset 0 1px 0 rgba(242, 239, 228, 0.08), 0 12px 28px rgba(0, 0, 0, 0.24);
   isolation: isolate;
   animation: banner-in 0.5s ease both;
   transition: flex-grow 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease;
@@ -98,8 +99,9 @@ function selectGame() {
 .banner:hover,
 .banner:focus-visible {
   flex-grow: 1.9;
-  border-color: rgba(214, 255, 75, 0.42);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), var(--shadow-lift);
+  transform: translateX(6px);
+  border-color: rgba(216, 194, 122, 0.72);
+  box-shadow: inset 3px 0 0 var(--accent-green), 0 18px 36px rgba(0, 0, 0, 0.34);
 }
 
 @keyframes banner-in {
@@ -126,21 +128,13 @@ function selectGame() {
   transition: filter 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.banner-bg-fallback {
-  background-size: cover;
-}
+.banner-bg-fallback { background-size: cover; }
 
 .banner-scrim {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(
-    90deg,
-    rgba(11, 13, 16, 0.92) 0%,
-    rgba(11, 13, 16, 0.62) 34%,
-    rgba(11, 13, 16, 0.34) 62%,
-    rgba(11, 13, 16, 0.5) 100%
-  );
+  background: linear-gradient(90deg, rgba(11, 13, 16, 0.92) 0%, rgba(11, 13, 16, 0.62) 34%, rgba(11, 13, 16, 0.34) 62%, rgba(11, 13, 16, 0.5) 100%);
   transition: background 0.26s ease;
 }
 
@@ -148,10 +142,11 @@ function selectGame() {
   flex-shrink: 0;
   width: clamp(56px, 7vw, 92px);
   text-align: center;
-  color: var(--text-muted);
+  color: var(--accent-orange);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 1px;
+  letter-spacing: 1.8px;
+  font-family: Consolas, monospace;
   transition: color 0.18s ease;
 }
 
@@ -166,124 +161,13 @@ function selectGame() {
   margin: 0;
   font-size: clamp(22px, 3.4vw, 40px);
   font-weight: 750;
-  letter-spacing: 0.01em;
   color: var(--text-primary);
-  letter-spacing: 0;
+  letter-spacing: 0.035em;
+  font-family: Bahnschrift, 'Microsoft YaHei UI', sans-serif;
   text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
   line-height: 1.1;
 }
 
-.banner-status {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: var(--text-tertiary);
-  opacity: 0;
-  transform: translateY(-2px);
-  transition: opacity 0.18s ease, transform 0.18s ease;
-}
-
-.banner:hover .banner-status,
-.banner:focus-visible .banner-status {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.banner.detected .banner-status {
-  color: var(--accent-green);
-}
-
-.banner.invalid .banner-status {
-  color: var(--accent-red);
-}
-
-
-.banner-arrow {
-  flex-shrink: 0;
-  width: clamp(48px, 6vw, 80px);
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 20px;
-  opacity: 0.5;
-  transform: translate(-4px, 0);
-  transition: color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
-}
-
-/* hover / focus state — expand via flex-grow */
-.banner:hover .banner-bg,
-.banner:focus-visible .banner-bg {
-  filter: saturate(1.08) brightness(1);
-  transform: scale(1.04);
-}
-
-.banner:hover .banner-scrim,
-.banner:focus-visible .banner-scrim {
-  background: linear-gradient(
-    90deg,
-    rgba(11, 13, 16, 0.82) 0%,
-    rgba(11, 13, 16, 0.42) 38%,
-    rgba(11, 13, 16, 0.12) 66%,
-    rgba(11, 13, 16, 0.32) 100%
-  );
-}
-
-.banner:hover .banner-index,
-.banner:focus-visible .banner-index {
-  color: var(--accent-green);
-}
-
-.banner:hover .banner-arrow,
-.banner:focus-visible .banner-arrow {
-  color: var(--accent-green);
-  opacity: 1;
-  transform: translate(0, 0);
-}
-
-.banner:focus-visible {
-  outline: 2px solid var(--accent-cyan);
-  outline-offset: -2px;
-}
-
-/* grayscale for undetected games, color on hover */
-.banner:not(.detected) .banner-bg {
-  filter: grayscale(1) brightness(0.5);
-}
-
-.banner:not(.detected):hover .banner-bg,
-.banner:not(.detected):focus-visible .banner-bg {
-  filter: grayscale(0) saturate(1) brightness(0.92);
-}
-
-.banner:not(.detected) .banner-title h2 {
-  color: var(--text-secondary);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .banner { animation: none; transition: none; }
-  .banner-bg { transition: filter 0.2s ease; transform: none; }
-  .banner:hover .banner-bg,
-  .banner:focus-visible .banner-bg { transform: none; }
-}
-</style>
-
-
-
-
-
-
-<style scoped>
-
-.banner { border-radius: 2px; border-color: rgba(226, 233, 221, 0.15); background: #151b1b; box-shadow: inset 0 1px 0 rgba(242, 239, 228, 0.08), 0 12px 28px rgba(0, 0, 0, 0.24); }
-.banner:hover, .banner:focus-visible { transform: translateX(6px); border-color: rgba(216, 194, 122, 0.72); box-shadow: inset 3px 0 0 var(--accent-green), 0 18px 36px rgba(0, 0, 0, 0.34); }
-.banner-index { color: var(--accent-orange); font-family: Consolas, monospace; letter-spacing: 1.8px; }
-.banner-title h2 { font-family: Bahnschrift, 'Microsoft YaHei UI', sans-serif; letter-spacing: 0.035em; }
-.banner-status { font-family: Consolas, monospace; letter-spacing: 1.2px; }
-.banner-arrow { color: var(--accent-green); font-family: Consolas, monospace; }
-
-</style>
-
-<style scoped>
-/* Keep the English game name visible as a compact subtitle in the selector. */
 .banner-title-en {
   overflow: hidden;
   color: rgba(226, 233, 221, 0.68);
@@ -297,14 +181,81 @@ function selectGame() {
   white-space: nowrap;
 }
 
-.banner:not(.detected) .banner-title-en {
-  color: rgba(212, 214, 202, 0.52);
+.banner-status {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  color: var(--text-tertiary);
+  font-family: Consolas, monospace;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.banner:hover .banner-status,
+.banner:focus-visible .banner-status {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.banner.detected .banner-status { color: var(--accent-green); }
+.banner.invalid .banner-status { color: var(--accent-red); }
+
+.banner-arrow {
+  flex-shrink: 0;
+  width: clamp(48px, 6vw, 80px);
+  text-align: center;
+  color: var(--accent-green);
+  font-size: 20px;
+  font-family: Consolas, monospace;
+  opacity: 0.5;
+  transform: translate(-4px, 0);
+  transition: color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+
+.banner:hover .banner-bg,
+.banner:focus-visible .banner-bg {
+  filter: saturate(1.08) brightness(1);
+  transform: scale(1.04);
+}
+
+.banner:hover .banner-scrim,
+.banner:focus-visible .banner-scrim {
+  background: linear-gradient(90deg, rgba(11, 13, 16, 0.82) 0%, rgba(11, 13, 16, 0.42) 38%, rgba(11, 13, 16, 0.12) 66%, rgba(11, 13, 16, 0.32) 100%);
+}
+
+.banner:hover .banner-index,
+.banner:focus-visible .banner-index { color: var(--accent-green); }
+
+.banner:hover .banner-arrow,
+.banner:focus-visible .banner-arrow {
+  color: var(--accent-green);
+  opacity: 1;
+  transform: translate(0, 0);
+}
+
+.banner:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: -2px;
+}
+
+.banner:not(.detected) .banner-bg { filter: grayscale(1) brightness(0.5); }
+
+.banner:not(.detected):hover .banner-bg,
+.banner:not(.detected):focus-visible .banner-bg { filter: grayscale(0) saturate(1) brightness(0.92); }
+
+.banner:not(.detected) .banner-title h2 { color: var(--text-secondary); }
+
+.banner:not(.detected) .banner-title-en { color: rgba(212, 214, 202, 0.52); }
+
+@media (prefers-reduced-motion: reduce) {
+  .banner { animation: none; transition: none; }
+  .banner-bg { transition: filter 0.2s ease; transform: none; }
+  .banner:hover .banner-bg,
+  .banner:focus-visible .banner-bg { transform: none; }
 }
 
 @media (max-width: 760px) {
-  .banner-title-en {
-    font-size: 10px;
-    letter-spacing: 0.06em;
-  }
+  .banner-title-en { font-size: 10px; letter-spacing: 0.06em; }
 }
 </style>

@@ -32,6 +32,7 @@ export interface GameAssets {
   background: string
   backgroundUrl: string | null
   backgroundVideoUrl: string | null
+  companyArtUrl: string | null
   iconColor: string
   cssClass: string
 }

@@ -1,12 +1,13 @@
 import { defineStore } from 'pinia'
-import { ref, reactive, onUnmounted } from 'vue'
+import { ref, reactive, shallowRef, shallowReactive, onUnmounted } from 'vue'
 import type { Company, GameAssets, GameInfo, LaunchOptions, LaunchPreset } from '../types/game'
 import { getServerLabel, getDetectMethodLabel, RECENT_GAMES_MAX, PATH_VALIDATION_TTL, POLL_INTERVAL, POLL_START_DELAY, SAVE_DEBOUNCE_MS } from '../utils/game'
+import { PATH_VALIDATION_WORKERS, GIVE_UP_AFTER_MS } from '../../../shared/constants'
 
 export type LaunchPhase = 'idle' | 'detecting' | 'launching' | 'running' | 'failed'
 
 export const useGameStore = defineStore('game', () => {
-  const companies = ref<Company[]>([])
+  const companies = shallowRef<Company[]>([])
   const currentCompany = ref<Company | null>(null)
   const currentGame = ref<GameInfo | null>(null)
   const gamePaths = ref<Record<string, string | null>>({})
@@ -19,10 +20,10 @@ export const useGameStore = defineStore('game', () => {
   const runningSince = ref<number | null>(null)
   const everHadPid = ref(false)
   let launchStartTime = 0
-  const gameAssets = reactive<Record<string, GameAssets>>({})
+  const gameAssets = shallowReactive<Record<string, GameAssets>>({})
   const launchArgs = ref<Record<string, string>>({})
   const launchOptions = ref<Record<string, LaunchOptions>>({})
-  const launchPresets = ref<Record<string, Record<string, LaunchPreset>>>({})
+  const launchPresets = shallowRef<Record<string, Record<string, LaunchPreset>>>({})
   const activePresets = ref<Record<string, string>>({})
   const recentGames = ref<string[]>([])
   const lastCompanyId = ref<string | null>(null)
@@ -34,6 +35,12 @@ export const useGameStore = defineStore('game', () => {
   const hideAfterLaunch = ref(false)
   const launchOnStartup = ref(false)
   const useDynamicBackgrounds = ref(true)
+  const downloadPath = ref<string | null>(null)
+  const screenshotPath = ref<string | null>(null)
+  const autoVerifyDownloads = ref(true)
+  const downloadSpeedLimit = ref(0)
+  const screenshotFormat = ref('png')
+  const autoScreenshot = ref(false)
   const gameVersions = ref<Record<string, string | null>>({})
   const gameServers = ref<Record<string, string | null>>({})
   const detectionMethods = ref<Record<string, 'registry' | 'scan' | 'custom' | null>>({})
@@ -93,6 +100,24 @@ export const useGameStore = defineStore('game', () => {
         if (typeof data.useDynamicBackgrounds === 'boolean') {
           useDynamicBackgrounds.value = data.useDynamicBackgrounds
         }
+        if (typeof data.downloadPath === 'string' || data.downloadPath === null) {
+          downloadPath.value = data.downloadPath
+        }
+        if (typeof data.screenshotPath === 'string' || data.screenshotPath === null) {
+          screenshotPath.value = data.screenshotPath
+        }
+        if (typeof data.autoVerifyDownloads === 'boolean') {
+          autoVerifyDownloads.value = data.autoVerifyDownloads
+        }
+        if (typeof data.downloadSpeedLimit === 'number') {
+          downloadSpeedLimit.value = data.downloadSpeedLimit
+        }
+        if (typeof data.screenshotFormat === 'string') {
+          screenshotFormat.value = data.screenshotFormat
+        }
+        if (typeof data.autoScreenshot === 'boolean') {
+          autoScreenshot.value = data.autoScreenshot
+        }
       } catch { /* ignore */ }
     }
   }
@@ -118,7 +143,6 @@ export const useGameStore = defineStore('game', () => {
         gameVersions.value[game.id] = game.version
       }
     }
-    await preloadVisibleAssets()
     const pathsToValidate = new Map<string, string>()
     for (const company of companies.value) {
       for (const game of company.games) {
@@ -137,7 +161,7 @@ export const useGameStore = defineStore('game', () => {
         invalidPaths.value[gameId] = !(await validateGamePath(gameId, path))
       }
     }
-    await Promise.all(Array.from({ length: Math.min(4, validationQueue.length) }, () => validationWorker()))
+    await Promise.all(Array.from({ length: Math.min(PATH_VALIDATION_WORKERS, validationQueue.length) }, () => validationWorker()))
 
     if (currentCompany.value) {
       const nextCompany = companies.value.find(company => company.id === currentCompany.value?.id)
@@ -147,6 +171,12 @@ export const useGameStore = defineStore('game', () => {
       }
     }
   }
+
+  let removeRuntimeListener: (() => void) | null = window.api.onGameRuntimeStopped((gameId) => {
+    if (currentGame.value?.id === gameId) {
+      void checkGameStatus()
+    }
+  })
 
   async function init() {
     if (initRequest) return initRequest
@@ -207,18 +237,6 @@ export const useGameStore = defineStore('game', () => {
     return valid
   }
 
-  async function preloadVisibleAssets() {
-    const preloadSet = new Set<string>()
-    for (const company of companies.value) {
-      for (const game of company.games) {
-        if (game.exePath || game.detectedVia) {
-          preloadSet.add(game.id)
-        }
-      }
-    }
-    await Promise.all([...preloadSet].map(id => loadGameAssets(id)))
-  }
-
   async function loadGameAssets(gameId: string) {
     if (gameAssets[gameId]) return
     const existingRequest = gameAssetsInFlight.get(gameId)
@@ -249,7 +267,13 @@ export const useGameStore = defineStore('game', () => {
       closeToTray: closeToTray.value,
       hideAfterLaunch: hideAfterLaunch.value,
       launchOnStartup: launchOnStartup.value,
-      useDynamicBackgrounds: useDynamicBackgrounds.value
+      useDynamicBackgrounds: useDynamicBackgrounds.value,
+      downloadPath: downloadPath.value,
+      screenshotPath: screenshotPath.value,
+      autoVerifyDownloads: autoVerifyDownloads.value,
+      downloadSpeedLimit: downloadSpeedLimit.value,
+      screenshotFormat: screenshotFormat.value,
+      autoScreenshot: autoScreenshot.value
     })
   }
 
@@ -510,7 +534,6 @@ export const useGameStore = defineStore('game', () => {
 
   async function checkGameStatusInternal() {
     if (!currentGame.value) return
-    // If we already know the PID, use the lightweight check
     if (runningPid.value !== null) {
       const result = await window.api.checkGameRunningByPid(runningPid.value)
       if (result.running) {
@@ -519,40 +542,23 @@ export const useGameStore = defineStore('game', () => {
         if (!runningSince.value) runningSince.value = Date.now()
         return
       }
-      // PID died — don't give up yet, try tasklist-based lookups
       runningPid.value = null
     }
-    // Try tasklist by the detected exe path
     const exePath = gamePaths.value[currentGame.value.id] || currentGame.value.exePath
-    if (exePath) {
-      const result = await window.api.checkGameRunning(exePath)
-      if (result.running) {
-        isRunning.value = true
-        launchPhase.value = 'running'
-        if (!runningSince.value) runningSince.value = Date.now()
-        runningPid.value = result.pid ?? null
-        everHadPid.value = true
-        return
-      }
-    }
-    // Starward also falls back to the registered executable name. This is
-    // important when the launcher returns before Windows exposes the exact path.
-    const resultById = await window.api.checkGameRunningById(currentGame.value.id, exePath || undefined)
-    if (resultById.running) {
+    const result = await window.api.checkGameRunningById(currentGame.value.id, exePath || undefined)
+    if (result.running) {
       isRunning.value = true
       launchPhase.value = 'running'
-      if (!runningSince.value) runningSince.value = resultById.startedAt ?? Date.now()
-      runningPid.value = resultById.pid ?? null
+      if (!runningSince.value) runningSince.value = result.startedAt ?? Date.now()
+      runningPid.value = result.pid ?? null
       everHadPid.value = true
       return
     }
-    // Only declare stopped if the game was ever confirmed running
     if (everHadPid.value) {
       isRunning.value = false
       launchPhase.value = 'idle'
       runningSince.value = null
-    } else if (launchStartTime > 0 && Date.now() - launchStartTime > 30000) {
-      // Never detected PID within 30s — give up
+    } else if (launchStartTime > 0 && Date.now() - launchStartTime > GIVE_UP_AFTER_MS) {
       isRunning.value = false
       launchPhase.value = 'failed'
       runningSince.value = null
@@ -600,16 +606,10 @@ export const useGameStore = defineStore('game', () => {
     checking = false
   }
 
-  const removeRuntimeListener = window.api.onGameRuntimeStopped((gameId) => {
-    if (currentGame.value?.id === gameId) {
-      void checkGameStatus()
-    }
-  })
-
   onUnmounted(() => {
     removeCompaniesListener?.()
     removePathMigrationListener?.()
-    removeRuntimeListener()
+    removeRuntimeListener?.()
     stopChecking()
   })
 
@@ -631,6 +631,7 @@ export const useGameStore = defineStore('game', () => {
   async function refreshGames() {
     isDetecting.value = true
     skipNextCompaniesUpdate = true
+    pathValidationCache.clear()
     try {
       const data: Company[] = await window.api.getCompanies(true)
       await applyCompaniesData(data)
@@ -694,6 +695,12 @@ export const useGameStore = defineStore('game', () => {
     hideAfterLaunch,
     launchOnStartup,
     useDynamicBackgrounds,
+    downloadPath,
+    screenshotPath,
+    autoVerifyDownloads,
+    downloadSpeedLimit,
+    screenshotFormat,
+    autoScreenshot,
     recentGames,
     lastCompanyId,
     lastGameId,

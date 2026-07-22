@@ -18,10 +18,4 @@ export function getDetectMethodLabel(method: string | null): string {
   return method ? DETECT_METHOD_LABELS[method] || method : ''
 }
 
-export const RECENT_GAMES_MAX = 6
-export const PATH_VALIDATION_TTL = 30000
-export const POLL_INTERVAL = 2000
-export const POLL_START_DELAY = 800
-export const LAUNCH_TIMEOUT = 30000
-export const SAVE_DEBOUNCE_MS = 300
-export const MAX_LAUNCH_LOG_ENTRIES = 80
+export { RECENT_GAMES_MAX, PATH_VALIDATION_TTL, POLL_INTERVAL, POLL_START_DELAY, LAUNCH_TIMEOUT, SAVE_DEBOUNCE_MS, MAX_LAUNCH_LOG_ENTRIES } from '../../../shared/constants'

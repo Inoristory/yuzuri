@@ -16,7 +16,7 @@
     </div>
     <div class="log-body" ref="logBody" @scroll="onScroll">
       <div v-if="displayed.length === 0" class="log-empty">暂无日志</div>
-      <div v-for="(entry, i) in displayed" :key="i" class="log-line" :class="'l-' + entry.level.toLowerCase()">
+      <div v-for="(entry, i) in displayed" :key="`${entry.timestamp}-${entry.message}`" class="log-line" :class="'l-' + entry.level.toLowerCase()">
         <span class="log-time">{{ fmtTime(entry.timestamp) }}</span>
         <span class="log-level">{{ entry.level }}</span>
         <span class="log-module">{{ entry.module }}</span>

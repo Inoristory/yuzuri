@@ -1,21 +1,15 @@
-﻿import { app } from 'electron'
+import { app } from 'electron'
 import { lstat, readFile, readdir, rm, stat } from 'fs/promises'
 import { dirname, join, parse, resolve } from 'path'
 import { logger } from './logger'
+import { settingsStore } from './settings'
 import { SophonDownloader, DownloadProgress } from './sophon-download'
+import { GAME_META, UPDATE_CACHE_TTL, EXE_SEARCH_MAX_DEPTH, UNINSTALL_MAX_RETRIES, UNINSTALL_RETRY_DELAY } from '../shared/constants'
 
 const updateCache = new Map<string, { timestamp: number; result: GameUpdateCheckResult }>()
 const updateRequests = new Map<string, Promise<GameUpdateCheckResult>>()
-const UPDATE_CACHE_TTL = 5 * 60 * 1000
 
 let activeDownloader: SophonDownloader | null = null
-
-const GAME_META: Record<string, { cn: string; global: string; bilibili?: string }> = {
-  honkai3: { cn: 'osvnlOc0S8', global: '5TIVvvcwtM' },
-  genshin: { cn: '1Z8W5NHUQb', global: 'gopR6Cufr3', bilibili: 'T2S0Gz4Dr2' },
-  starrail: { cn: '64kMb5iAWu', global: '4ziysqXOQ8', bilibili: 'EdtUqXfCHh' },
-  zzz: { cn: 'x6znKlJ0xK', global: 'U5hbdsT9W7', bilibili: 'HXAFlmYa17' },
-}
 
 export interface GameUpdateCheckResult {
   supported: boolean
@@ -43,7 +37,7 @@ export interface GameUninstallResult {
   error?: string
 }
 
-function compareVersions(left: string | null, right: string | null): number {
+export function compareVersions(left: string | null, right: string | null): number {
   if (!left || !right) return 0
   const parse = (value: string) => value.match(/\d+/g)?.map(Number) || []
   const a = parse(left)
@@ -126,7 +120,7 @@ export async function installGamePackage(
   onProgress?: (progress: DownloadProgress) => void
 ): Promise<GameMaintenanceResult> {
   if (activeDownloader) {
-    return { success: false, action, message: '????????????????????', error: 'maintenance-busy' }
+    return { success: false, action, message: '\u5df2\u6709\u5176\u4ed6\u6e38\u620f\u7ef4\u62a4\u4efb\u52a1\u6b63\u5728\u8fdb\u884c\uff0c\u8bf7\u7a0d\u540e\u518d\u8bd5', error: 'maintenance-busy' }
   }
 
   const targetStat = await stat(targetDir).catch(() => null)
@@ -134,7 +128,9 @@ export async function installGamePackage(
     return { success: false, action, message: '\u91cd\u88c5\u76ee\u6807\u5fc5\u987b\u662f\u6587\u4ef6\u5939', error: '\u91cd\u88c5\u76ee\u6807\u5fc5\u987b\u662f\u6587\u4ef6\u5939' }
   }
 
-  const downloader = new SophonDownloader(gameId, server, targetDir)
+  const settings = settingsStore.read()
+  const speedLimitKb = typeof settings.downloadSpeedLimit === 'number' ? settings.downloadSpeedLimit : 0
+  const downloader = new SophonDownloader(gameId, server, targetDir, [], { speedLimitBytesPerSecond: speedLimitKb > 0 ? speedLimitKb * 1024 : 0, verifyFiles: settings.autoVerifyDownloads !== false })
   activeDownloader = downloader
   try {
     logger.info('maintenance', `\u5f00\u59cb\u5b89\u88c5/\u66f4\u65b0: gameId=${gameId}, target=${targetDir}, server=${server}`)
@@ -224,7 +220,7 @@ export async function uninstallGamePackage(
 
   try {
     logger.info('maintenance', '\u5f00\u59cb\u5378\u8f7d: gameId=' + gameId + ', target=' + normalizedTarget)
-    await rm(normalizedTarget, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 })
+    await rm(normalizedTarget, { recursive: true, force: true, maxRetries: UNINSTALL_MAX_RETRIES, retryDelay: UNINSTALL_RETRY_DELAY })
     return { success: true, removedPath: normalizedTarget, message: '\u6e38\u620f\u5df2\u5378\u8f7d' }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -233,25 +229,32 @@ export async function uninstallGamePackage(
   }
 }
 
+const diskSpaceCache = new Map<string, { free: number; total: number; cachedAt: number }>()
+const DISK_CACHE_TTL = 3000
+
 export async function getDiskSpace(dirPath: string): Promise<{ free: number; total: number }> {
   try {
+    const drive = dirPath.charAt(0).toUpperCase()
+    const cached = diskSpaceCache.get(drive)
+    if (cached && Date.now() - cached.cachedAt < DISK_CACHE_TTL) {
+      return { free: cached.free, total: cached.total }
+    }
     const { execSync } = await import('child_process')
-    const drive = dirPath.charAt(0)
-    const result = execSync(
-      `powershell -NoProfile -Command "(Get-PSDrive ${drive}).Free; (Get-PSDrive ${drive}).Used"`,
-      { encoding: 'utf8', timeout: 5000 }
-    ).trim()
-    const lines = result.split(/\r?\n/).map(Number)
-    const free = lines[0] || 0
-    const used = lines[1] || 0
-    return { free, total: free + used }
+    const result = execSync(`fsutil volume diskfree ${drive}:\\`, { encoding: 'utf8', timeout: 3000 })
+    const freeMatch = result.match(/可用空间\s*[:：]\s*(\d+)/)
+    const totalMatch = result.match(/总空间\s*[:：]\s*(\d+)/)
+    const free = freeMatch ? Number(freeMatch[1]) : 0
+    const total = totalMatch ? Number(totalMatch[1]) : 0
+    const entry = { free, total, cachedAt: Date.now() }
+    diskSpaceCache.set(drive, entry)
+    return { free, total }
   } catch {
     return { free: 0, total: 0 }
   }
 }
 
 async function findExe(root: string, names: string[], depth = 0): Promise<string | null> {
-  if (depth > 6) return null
+  if (depth > EXE_SEARCH_MAX_DEPTH) return null
   let entries
   try { entries = await readdir(root, { withFileTypes: true }) } catch { return null }
   for (const entry of entries) {

@@ -7,7 +7,7 @@
           <path d="M12 4L6 10L12 16" stroke="currentColor" stroke-width="2" fill="none"/>
         </svg>
       </button>
-      <span class="app-signal">{{ store.currentGame?.nameEn || store.currentCompany?.nameEn || 'OPERATIONS / GAME LIBRARY' }}</span>
+      <span v-if="pageSignal" class="app-signal">{{ pageSignal }}</span>
     </div>
     <div class="titlebar-drag"></div>
     <div v-if="recentGameItems.length" class="titlebar-recent" aria-label="&#x6700;&#x8FD1;&#x542F;&#x52A8;&#x7684;&#x6E38;&#x620F;">
@@ -56,6 +56,7 @@ const emit = defineEmits<{ 'toggle-log': [] }>()
 const showBack = computed(() =>
   !!store.currentCompany || !!store.currentGame
 )
+const pageSignal = computed(() => store.currentGame?.nameEn || store.currentCompany?.nameEn || '')
 
 const recentGameItems = computed(() => store.recentGames
   .map(gameId => store.getGameById(gameId))
@@ -99,28 +100,20 @@ function goBack() {
   display: flex;
   align-items: center;
   z-index: 1000;
-  background: linear-gradient(180deg, rgba(8, 13, 18, 0.94), rgba(8, 13, 18, 0.78));
-  border-bottom: 1px solid rgba(212, 227, 238, 0.12);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(18px);
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: linear-gradient(to bottom, rgba(14, 19, 20, 0.98) 0%, rgba(14, 19, 20, 0.76) 42%, rgba(14, 19, 20, 0.22) 82%, rgba(14, 19, 20, 0) 100%);
 }
 
-.titlebar::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  width: min(260px, 32vw);
-  height: 1px;
-  background: linear-gradient(90deg, var(--accent-green), var(--accent-cyan), transparent);
-  opacity: 0.72;
-}
+.titlebar::after { display: none; }
 
 .titlebar-left {
   display: flex;
   align-items: center;
   min-width: 218px;
-  height: 100%;
+  height: 42px;
   -webkit-app-region: no-drag;
 }
 
@@ -136,9 +129,10 @@ function goBack() {
 .brand-mark i {
   display: block;
   width: 4px;
-  border-radius: 3px 3px 1px 1px;
   background: var(--accent-green);
-  box-shadow: 0 0 12px rgba(207, 255, 82, 0.3);
+  box-shadow: 0 0 10px rgba(216, 194, 122, 0.28);
+  transform: skewX(-18deg);
+  border-radius: 0;
 }
 
 .brand-mark i:nth-child(1) { height: 8px; opacity: 0.58; }
@@ -148,32 +142,37 @@ function goBack() {
 .app-title {
   font-size: 11px;
   color: var(--text-secondary);
-  padding: 0 14px 0 10px;
+  padding: 0 14px 0 16px;
   font-weight: 750;
-  letter-spacing: 1.8px;
+  letter-spacing: 2.2px;
   text-transform: uppercase;
   user-select: none;
   white-space: nowrap;
+  font-family: Bahnschrift, 'Microsoft YaHei UI', sans-serif;
 }
 
 .app-signal {
-  padding-left: 10px;
-  color: var(--text-muted);
-  font-size: 9px;
+  padding-left: 28px;
+  color: var(--accent-orange);
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 1.4px;
+  letter-spacing: 1.6px;
+  line-height: 1;
+  text-transform: uppercase;
   white-space: nowrap;
+  font-family: Consolas, monospace;
 }
 
 .titlebar-drag {
   flex: 1;
   min-width: 40px;
+  min-height: 0;
   -webkit-app-region: drag;
 }
 
 .titlebar-controls {
   display: flex;
-  height: 100%;
+  height: 42px;
   -webkit-app-region: no-drag;
 }
 
@@ -181,6 +180,8 @@ function goBack() {
   width: 44px;
   height: 42px;
   border: none;
+  border-left: 1px solid rgba(226, 233, 221, 0.04);
+  border-radius: 0;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -190,53 +191,14 @@ function goBack() {
   transition: background var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
 }
 
-.control-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.control-btn.settings:hover {
-  background: var(--accent-green-dim);
-  color: var(--accent-green);
-}
-
-.control-btn.log-toggle:hover,
-.control-btn.log-toggle.active {
-  background: rgba(122, 215, 229, 0.15);
-  color: var(--accent-cyan);
-}
-
-.control-btn.back:hover {
-  background: rgba(122, 215, 229, 0.12);
-  color: var(--accent-cyan);
-}
-
-.control-btn.close:hover {
-  background: var(--accent-red);
-  color: var(--bg-primary);
-}
-
-.control-btn:active {
-  transform: translateY(1px);
-}
-</style>
-
-
-<style scoped>
-
-.titlebar { background: linear-gradient(180deg, rgba(19, 24, 23, 0.98), rgba(14, 19, 20, 0.9)); border-bottom-color: rgba(216, 194, 122, 0.2); }
-.titlebar::after { width: min(360px, 42vw); background: linear-gradient(90deg, var(--accent-green), var(--accent-orange), transparent); opacity: 0.88; }
-.brand-mark i { background: var(--accent-green); box-shadow: 0 0 10px rgba(216, 194, 122, 0.28); transform: skewX(-18deg); border-radius: 0; }
-.app-title { font-family: Bahnschrift, 'Microsoft YaHei UI', sans-serif; letter-spacing: 2.2px; }
-.app-signal { color: var(--accent-orange); font-family: Consolas, monospace; }
-.control-btn { border-left: 1px solid rgba(226, 233, 221, 0.04); border-radius: 0; }
+.control-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.control-btn:active { transform: translateY(1px); }
 .control-btn.settings:hover { background: rgba(216, 194, 122, 0.14); color: var(--accent-green); }
-.control-btn.log-toggle:hover, .control-btn.log-toggle.active { background: rgba(143, 183, 166, 0.14); color: var(--accent-cyan); }
+.control-btn.log-toggle:hover,
+.control-btn.log-toggle.active { background: rgba(143, 183, 166, 0.14); color: var(--accent-cyan); }
 .control-btn.back:hover { background: rgba(143, 183, 166, 0.12); color: var(--accent-cyan); }
+.control-btn.close:hover { background: var(--accent-red); color: var(--bg-primary); }
 
-</style>
-
-<style scoped>
 .titlebar-recent {
   position: absolute;
   top: 5px;
@@ -256,6 +218,7 @@ function goBack() {
   box-shadow: none;
   -webkit-app-region: no-drag;
 }
+
 .titlebar-recent-label {
   flex: 0 0 auto;
   padding: 0 9px 0 6px;
@@ -264,6 +227,7 @@ function goBack() {
   font-weight: 700;
   white-space: nowrap;
 }
+
 .titlebar-recent-game {
   display: inline-flex;
   align-items: center;
@@ -280,10 +244,10 @@ function goBack() {
   white-space: nowrap;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
-.titlebar-recent-game:hover, .titlebar-recent-game.resume {
-  background: rgba(216, 194, 122, 0.14);
-  color: var(--accent-green-strong);
-}
+
+.titlebar-recent-game:hover,
+.titlebar-recent-game.resume { background: rgba(216, 194, 122, 0.14); color: var(--accent-green-strong); }
+
 .titlebar-recent-game .recent-dot {
   width: 5px;
   height: 5px;
@@ -291,6 +255,7 @@ function goBack() {
   background: var(--accent-orange);
   transform: rotate(45deg);
 }
+
 @media (max-width: 900px) {
   .titlebar-recent { max-width: 40vw; }
   .titlebar-recent-game:nth-of-type(n + 4) { display: none; }
@@ -298,62 +263,7 @@ function goBack() {
 @media (max-width: 680px) {
   .titlebar-recent { left: 46%; max-width: 34vw; }
   .titlebar-recent-label { display: none; }
-}
-</style>
-
-<style scoped>
-.titlebar {
-  background: linear-gradient(to bottom, rgba(14, 19, 20, 0.98) 0%, rgba(14, 19, 20, 0.58) 54%, rgba(14, 19, 20, 0) 100%);
-  border-bottom-color: transparent;
-  box-shadow: none;
-}
-.titlebar::after { opacity: 0.62; }
-@media (max-width: 680px) {
   .app-signal { display: none; }
   .titlebar-left { min-width: 128px; }
-}
-</style>
-
-<style scoped>
-.titlebar {
-  height: 78px;
-  align-items: flex-start;
-  background: linear-gradient(to bottom, rgba(14, 19, 20, 0.98) 0%, rgba(14, 19, 20, 0.72) 42%, rgba(14, 19, 20, 0.28) 68%, rgba(14, 19, 20, 0) 100%);
-  border-bottom-color: transparent;
-  box-shadow: none;
-}
-.titlebar-left, .titlebar-controls { height: 42px; }
-.titlebar-drag { min-height: 42px; }
-.titlebar::after { top: 41px; bottom: auto; opacity: 0.5; }
-</style>
-
-<style scoped>
-.titlebar {
-  height: 104px;
-  background: linear-gradient(to bottom, rgba(14, 19, 20, 0.98) 0%, rgba(14, 19, 20, 0.72) 34%, rgba(14, 19, 20, 0.3) 68%, rgba(14, 19, 20, 0) 100%);
-  border-bottom: 0;
-  box-shadow: none;
-}
-.titlebar::after { display: none; }
-</style>
-
-<style scoped>
-.titlebar {
-  height: 42px;
-  align-items: center;
-  background: linear-gradient(to bottom, rgba(14, 19, 20, 0.98) 0%, rgba(14, 19, 20, 0.58) 58%, rgba(14, 19, 20, 0) 100%);
-  border: 0;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-.titlebar-left, .titlebar-controls { height: 42px; }
-.titlebar-drag { min-height: 0; }
-.titlebar::after { display: none; }
-</style>
-
-<style scoped>
-.titlebar {
-  background: linear-gradient(to bottom, rgba(14, 19, 20, 0.98) 0%, rgba(14, 19, 20, 0.76) 42%, rgba(14, 19, 20, 0.22) 82%, rgba(14, 19, 20, 0) 100%);
 }
 </style>

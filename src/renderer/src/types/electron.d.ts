@@ -9,7 +9,7 @@ export interface LogEntry {
 }
 
 export interface DownloadProgress {
-  phase: 'download' | 'done'
+  phase: 'download' | 'verify' | 'extract' | 'done'
   totalBytes: number
   downloadedBytes: number
   speed: number
@@ -24,6 +24,8 @@ declare global {
     close: () => void
     closeForce: () => void
     setAlwaysOnTop: (value: boolean) => void
+    getSystemAccentColor: () => Promise<string | null>
+    onSystemAccentColorChanged: (callback: (color: string) => void) => () => void
     getCompanies: (forceRefresh?: boolean) => Promise<Company[]>
     onCompaniesUpdated: (callback: (companies: Company[]) => void) => () => void
     launchGame: (gameId: string, exePath?: string, args?: string, extraOptions?: { popupWindow?: boolean; useD3d12?: boolean }) => Promise<{ success: boolean; error?: string; code?: string; pid?: number; startedAt?: number; alreadyRunning?: boolean }>
@@ -72,6 +74,8 @@ declare global {
     pauseDownload: () => Promise<boolean>
     resumeDownload: () => Promise<boolean>
     cancelDownload: () => Promise<boolean>
+    openExternal: (url: string) => void
+    openLogsFolder: () => void
   }
 
   interface Window {

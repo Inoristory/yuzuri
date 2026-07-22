@@ -75,11 +75,21 @@ const emit = defineEmits<{
   confirm: [path: string]
 }>()
 
-const installPath = ref(props.defaultPath)
+const installPath = ref(normalizeDefaultPath(props.defaultPath))
 const diskSpace = ref<{ free: number; total: number } | null>(null)
 let diskSpaceRequestId = 0
 const diskSpaceInsufficient = computed(() => diskSpace.value !== null && diskSpace.value.total > 0 && diskSpace.value.free < props.requiredBytes)
 
+function normalizeDefaultPath(value: string): string {
+  const separator = String.fromCharCode(92)
+  let base = value.trim()
+  while (base.endsWith('/') || base.endsWith(separator)) base = base.slice(0, -1)
+  const gameId = props.game?.id
+  if (!base || !gameId) return base
+  const lastSlash = Math.max(base.lastIndexOf('/'), base.lastIndexOf(separator))
+  const lastSegment = base.slice(lastSlash + 1).toLowerCase()
+  return lastSegment === gameId.toLowerCase() ? base : base + separator + gameId
+}
 const parentPath = computed(() => {
   if (!installPath.value) return ''
   const idx = installPath.value.replace(/[\\/]+$/, '').lastIndexOf('\\')
@@ -87,12 +97,12 @@ const parentPath = computed(() => {
 })
 
 watch(() => props.defaultPath, (val) => {
-  installPath.value = val || ''
+  installPath.value = normalizeDefaultPath(val)
 })
 
 watch(() => props.show, (visible) => {
   if (visible) {
-    installPath.value = props.defaultPath || ''
+    installPath.value = normalizeDefaultPath(props.defaultPath)
   }
 })
 
