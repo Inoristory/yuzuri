@@ -1,21 +1,42 @@
 <template>
   <div class="game-page" :style="gamePageStyle">
     <GameBackground
-      :image-url="bgUrl"
+      :image-url="backgroundImageUrl"
       :video-url="backgroundVideoUrl"
       :show-video-bg="showVideoBackground"
-      :use-dynamic="store.useDynamicBackgrounds"
       :bg-load-failed="bgLoadFailed"
       :gradient="bg"
-      @toggle="toggleBackgroundMode"
+      :volume="bgVolume"
+      :video-paused="isBackgroundVideoPaused"
       @bg-error="bgLoadFailed = true"
       @video-error="videoLoadFailed = true"
     />
 
+    <div class="background-toolbar-dock" :class="{ 'is-open': showBackgroundSettings, 'is-visible': backgroundToolbarVisible }">
+      <GameBackgroundToolbar
+        :mode="backgroundMode"
+        :has-source="Boolean(currentBackgroundUrl)"
+        :is-video="showVideoBackground"
+        :is-paused="isBackgroundVideoPaused"
+        :settings-open="showBackgroundSettings"
+        @mode-change="setBackgroundMode"
+        @open-settings="showBackgroundSettings = !showBackgroundSettings"
+        @copy-file="copyCurrentBackground"
+        @save-as="saveCurrentBackgroundAs"
+        @toggle-video="toggleBackgroundVideo"
+      />
+
+      <Transition name="background-settings-popover">
+        <div v-if="showBackgroundSettings" class="background-settings-popover" @click.stop>
+          <GameBackgroundCard />
+        </div>
+      </Transition>
+    </div>
+
     <div class="game-bottom-section">
       <div class="game-icon-switcher" @click.stop>
-        <div v-if="quickSwitchGames.length" class="game-quick-switcher" role="group" aria-label="\u540c\u5382\u5546\u6e38\u620f\u5feb\u6377\u5207\u6362">
-          <button v-for="quickGame in quickSwitchGames" :key="quickGame.id" class="quick-game-btn" type="button" :aria-label="'\u5207\u6362\u5230 ' + quickGame.name" :title="quickGame.nameEn ? quickGame.name + ' / ' + quickGame.nameEn : quickGame.name" @click.stop="quickSwitchGame(quickGame)">
+        <div v-if="quickSwitchGames.length" class="game-quick-switcher" role="group" aria-label="同厂商游戏快捷切换">
+          <button v-for="quickGame in quickSwitchGames" :key="quickGame.id" class="quick-game-btn" type="button" :aria-label="'切换到 ' + quickGame.name" data-tooltip-placement="top" :data-tooltip="quickGame.nameEn ? quickGame.name + ' / ' + quickGame.nameEn : quickGame.name" @click.stop="quickSwitchGame(quickGame)">
             <img v-if="store.gameAssets[quickGame.id]?.iconUrl" :src="store.gameAssets[quickGame.id]?.iconUrl || ''" :alt="quickGame.name" class="quick-game-icon" />
             <span v-else class="quick-game-fallback">{{ quickGame.name.charAt(0) }}</span>
           </button>
@@ -36,11 +57,11 @@
           <span v-if="detectLabel" class="badge detect-badge" :class="game?.detectedVia || store.detectionMethods[game?.id || '']">{{ detectLabel }}</span>
           <span v-if="versionText" class="badge version-badge">v{{ versionText }}</span>
           <span v-if="runtimeText" class="badge runtime-badge">已运行 {{ runtimeText }}</span>
-          <span v-if="showRunningBtn" class="badge pid-badge">PID: {{ runningPid || '\u83b7\u53d6\u4e2d\u2026' }}</span>
+          <span v-if="showRunningBtn" class="badge pid-badge">PID: {{ runningPid || '获取中…' }}</span>
         </div>
       </div>
       <div class="game-actions">
-        <div class="playtime-pill" :title="playtimeTooltip">
+        <div class="playtime-pill" data-tooltip-placement="top" :data-tooltip="playtimeTooltip">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>
             <path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -52,26 +73,30 @@
             <button v-if="showLaunchBtn" class="primary-action launch-btn" :class="{ launching: isLaunching }" :disabled="isLaunching" @click="handleLaunch">
               <span v-if="isLaunching" class="loading-spinner"></span>
               <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l10.14-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14Z"/></svg>
-              <span>{{ isLaunching ? '\u542f\u52a8\u4e2d\u2026' : '\u542f\u52a8\u6e38\u620f' }}</span>
+              <span>{{ isLaunching ? '启动中…' : '启动游戏' }}</span>
             </button>
             <button v-else-if="showRunningBtn" class="primary-action launch-btn running" :class="{ killing: isKilling }" :disabled="isKilling" @click="handleKillGame">
               <span class="running-dot"></span>
-              <span class="running-text">{{ runtimeText || (runningPid ? '\u6b63\u5728\u8fd0\u884c' : '\u83b7\u53d6 PID \u4e2d') }}</span>
+              <span class="running-text">{{ runtimeText || (runningPid ? '正在运行' : '获取 PID 中') }}</span>
               <span class="kill-text">结束运行</span>
             </button>
             <button v-else class="primary-action install-action" :disabled="isInstalling" @click="handleInstall">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h3l1.5 2h6.5A2.5 2.5 0 0 1 20 9.5v7A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v5M9.5 12.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-              <span>{{ isInstalling ? '\u4e0b\u8f7d\u4e2d\u2026' : installActionLabel }}</span>
+              <span>{{ isInstalling ? '下载中…' : installActionLabel }}</span>
             </button>
-            <button class="action-settings" title="\u6e38\u620f\u8bbe\u7f6e" aria-label="\u6e38\u620f\u8bbe\u7f6e" @click="showGameSettings = true">
+            <button class="action-settings" data-tooltip-placement="top" data-tooltip="游戏设置" aria-label="游戏设置" @click="showGameSettings = true">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z" stroke="currentColor" stroke-width="1.8"/><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3.1 1.3v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3.1-1.3l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1A1.8 1.8 0 0 0 3.3 12a1.8 1.8 0 0 0-1.3-3.1h-.2a1.8 1.8 0 0 1 0-3.6H2a1.8 1.8 0 0 0 1.3-3.1l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1A1.8 1.8 0 0 0 9 3.3a1.8 1.8 0 0 0 3.1-1.3v-.2a1.8 1.8 0 0 1 3.6 0V2a1.8 1.8 0 0 0 3.1 1.3l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1A1.8 1.8 0 0 0 20.7 9h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-1.3 2.4Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
           </div>
         </div>
         <p v-if="!isInstalled && !isLaunching" class="locate-hint">已安装？<span class="locate-link" @click="handleLocate">定位游戏</span></p>
-        <div v-if="showRunningBtn" class="running-tooltip">{{ game?.name }} (PID: {{ runningPid || '\u83b7\u53d6\u4e2d...' }})</div>
+        <div v-if="showRunningBtn" class="running-tooltip">{{ game?.name }} (PID: {{ runningPid || '获取中...' }})</div>
       </div>
     </div>
+
+    <transition name="toast">
+      <div v-if="backgroundActionMessage" class="background-action-toast">{{ backgroundActionMessage }}</div>
+    </transition>
 
     <transition name="toast">
       <div v-if="showSuccessToast" class="success-toast">
@@ -87,7 +112,8 @@
       </div>
     </transition>
 
-    <GameSettingsPanel :show="showGameSettings" :game="game" @close="showGameSettings = false" @locate="handleLocateFromSettings" @background-change="customBackgroundUrl = $event" />
+    <GameSidebar />
+    <GameSettingsPanel :show="showGameSettings" :game="game" @close="showGameSettings = false" @locate="handleLocateFromSettings" />
     <InstallPathDialog :show="showInstallDialog" :game="game" :default-path="defaultInstallPath" :required-bytes="installRequiredBytes" @close="showInstallDialog = false" @confirm="handleInstallConfirm" />
     <DownloadFloating :game-name="downloadGameName" :progress="downloadProgress" :is-paused="downloadPaused" :is-active="showDownloadFloating" @pause="handlePauseDownload" @resume="handleResumeDownload" @cancel="handleCancelDownload" />
   </div>
@@ -97,14 +123,20 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useGameStore } from '../stores/game'
+import { useDialogStore } from '../stores/dialog'
 import GameBackground from './GameBackground.vue'
 import InstallPathDialog from './InstallPathDialog.vue'
 import GameSettingsPanel from './GameSettingsPanel.vue'
+import GameSidebar from './GameSidebar.vue'
+import GameBackgroundToolbar from './GameBackgroundToolbar.vue'
+import GameBackgroundCard from './GameBackgroundCard.vue'
 import DownloadFloating from './DownloadFloating.vue'
 import type { DownloadProgress } from '../types/electron'
 import type { GameInfo } from '../types/game'
+import type { GameBackgroundConfig } from '../types/background'
 
 const store = useGameStore()
+const dialog = useDialogStore()
 const game = computed(() => store.currentGame)
 const { isLaunching, isRunning, runningPid, launchPhase } = storeToRefs(store)
 const showSuccessToast = ref(false)
@@ -114,7 +146,7 @@ const isKilling = ref(false)
 const isInstalling = ref(false)
 const showInstallDialog = ref(false)
 const showGameSettings = ref(false)
-const customBackgroundUrl = ref<string | null>(null)
+const customBgFileUrl = ref<string | null>(null)
 const defaultInstallPath = ref('')
 const installRequiredBytes = ref(0)
 const showDownloadFloating = ref(false)
@@ -122,24 +154,82 @@ const downloadProgress = ref<DownloadProgress | null>(null)
 const downloadPaused = ref(false)
 const downloadGameId = ref<string | null>(null)
 const downloadGameName = ref('')
+const isBackgroundVideoPaused = ref(false)
+const showBackgroundSettings = ref(false)
+const backgroundToolbarVisible = ref(false)
+const backgroundActionMessage = ref('')
 const iconLoadFailed = ref(false)
 const bgLoadFailed = ref(false)
 const videoLoadFailed = ref(false)
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 let runtimeTimer: ReturnType<typeof setInterval> | null = null
 let removeMaintenanceProgressListener: (() => void) | null = null
+let backgroundActionTimer: ReturnType<typeof setTimeout> | null = null
+
+function updateBackgroundToolbarVisibility(event: MouseEvent) {
+  backgroundToolbarVisible.value = event.clientY >= window.innerHeight - 72
+}
 
 onUnmounted(() => {
   if (toastTimer) clearTimeout(toastTimer)
+  if (backgroundActionTimer) clearTimeout(backgroundActionTimer)
   if (runtimeTimer) { clearInterval(runtimeTimer); runtimeTimer = null }
   removeMaintenanceProgressListener?.()
+  window.removeEventListener('mousemove', updateBackgroundToolbarVisibility)
+})
+
+const backgroundConfig = computed<GameBackgroundConfig | null>(() => {
+  if (!game.value?.id) return null
+  return store.getBackgroundConfig(game.value.id)
 })
 
 const assets = computed(() => game.value?.id ? store.gameAssets[game.value.id] : null)
 const bg = computed(() => assets.value?.background || 'linear-gradient(135deg, #1a0a00 0%, #2d1810 50%, #0a0a0f 100%)')
-const bgUrl = computed(() => customBackgroundUrl.value || assets.value?.backgroundUrl || null)
-const backgroundVideoUrl = computed(() => assets.value?.backgroundVideoUrl || null)
-const showVideoBackground = computed(() => !!backgroundVideoUrl.value && store.useDynamicBackgrounds && !videoLoadFailed.value)
+
+const isVideoFileName = (fileName: string | null | undefined): boolean =>
+  !!fileName && /\.(mp4|mkv|webm)$/i.test(fileName)
+
+const customBackgroundIsVideo = computed(() =>
+  isVideoFileName(backgroundConfig.value?.customBgFile)
+)
+
+const backgroundImageUrl = computed(() => {
+  const cfg = backgroundConfig.value
+  if (cfg?.bgType === 'custom' && customBgFileUrl.value && !customBackgroundIsVideo.value) {
+    return customBgFileUrl.value
+  }
+  return assets.value?.backgroundUrl || null
+})
+
+const backgroundVideoUrl = computed(() => {
+  const cfg = backgroundConfig.value
+  if (cfg?.bgType === 'custom' && customBgFileUrl.value && customBackgroundIsVideo.value) {
+    return customBgFileUrl.value
+  }
+  return assets.value?.backgroundVideoUrl || null
+})
+
+const bgVolume = computed(() => backgroundConfig.value?.bgVolume ?? 0)
+
+const showVideoBackground = computed(() => {
+  const cfg = backgroundConfig.value
+  if (cfg?.bgType === 'static') return false
+  if (cfg?.bgType === 'custom') return customBackgroundIsVideo.value && !!backgroundVideoUrl.value
+  if (!backgroundVideoUrl.value) return false
+  if (cfg?.bgType === 'video') return true
+  return store.useDynamicBackgrounds && !videoLoadFailed.value
+})
+
+const currentBackgroundUrl = computed(() =>
+  showVideoBackground.value ? backgroundVideoUrl.value : backgroundImageUrl.value
+)
+
+const backgroundMode = computed<'dynamic' | 'static'>(() => {
+  const cfg = backgroundConfig.value
+  if (cfg?.bgType === 'video') return 'dynamic'
+  if (cfg?.bgType === 'static') return 'static'
+  return showVideoBackground.value ? 'dynamic' : 'static'
+})
 const iconUrl = computed(() => assets.value?.iconUrl || null)
 const iconStyle = computed(() => ({ background: bg.value, backgroundColor: 'transparent' }))
 const defaultMonetTheme = {
@@ -153,7 +243,9 @@ const defaultMonetTheme = {
   textOnAccent: 'var(--bg-primary)'
 }
 
-const monetTheme = ref({ ...defaultMonetTheme })
+type MonetTheme = typeof defaultMonetTheme
+const monetTheme = ref<MonetTheme>({ ...defaultMonetTheme })
+const monetThemeCache = new Map<string, MonetTheme>()
 let monetRequestId = 0
 
 function clamp(value: number, min: number, max: number): number {
@@ -188,6 +280,12 @@ async function extractMonetTheme(imageUrl: string | null): Promise<void> {
   const requestId = ++monetRequestId
   if (!imageUrl) {
     monetTheme.value = { ...defaultMonetTheme }
+    return
+  }
+
+  const cachedTheme = monetThemeCache.get(imageUrl)
+  if (cachedTheme) {
+    monetTheme.value = { ...cachedTheme }
     return
   }
 
@@ -234,7 +332,7 @@ async function extractMonetTheme(imageUrl: string | null): Promise<void> {
         const saturation = Math.round(clamp(palette.s * 100 + 10, 38, 72))
         const accentLightness = Math.round(clamp(palette.l * 100 + 20, 58, 72))
         const strongLightness = Math.round(clamp(accentLightness + 8, 68, 84))
-        monetTheme.value = {
+        const nextTheme: MonetTheme = {
           accent: hslColor(hue, saturation, accentLightness),
           accentStrong: hslColor(hue, clamp(saturation + 6, 44, 80), strongLightness),
           accentSoft: hslColor(hue, clamp(saturation - 4, 34, 72), 62, 0.22),
@@ -244,6 +342,8 @@ async function extractMonetTheme(imageUrl: string | null): Promise<void> {
           surfaceStrong: hslColor(hue, 26, 22, 0.78),
           textOnAccent: '#171b1a'
         }
+        monetThemeCache.set(imageUrl, nextTheme)
+        monetTheme.value = { ...nextTheme }
       } catch {
         monetTheme.value = { ...defaultMonetTheme }
       }
@@ -268,13 +368,13 @@ const gamePageStyle = computed<Record<string, string>>(() => ({
   '--monet-text-on-accent': monetTheme.value.textOnAccent
 }))
 
-watch(() => bgUrl.value, (url) => {
+watch(() => backgroundImageUrl.value, (url) => {
   void extractMonetTheme(url)
 }, { immediate: true })
 
 const quickSwitchGames = computed(() => {
   const currentId = game.value?.id
-  return (store.currentCompany?.games || []).filter(item => item.id !== currentId)
+  return (store.currentCompany?.games || []).filter((item: GameInfo) => item.id !== currentId)
 })
 
 const serverLabel = computed(() => store.getServerLabel(game.value?.server || (game.value?.id ? store.gameServers[game.value.id] : null)))
@@ -337,18 +437,69 @@ async function loadPlaytime() {
 }
 
 async function preloadQuickSwitchAssets() {
-  await Promise.all(quickSwitchGames.value.map(quickGame => store.loadGameAssets(quickGame.id)))
+  await Promise.all(quickSwitchGames.value.map((quickGame: GameInfo) => store.loadGameAssets(quickGame.id)))
 }
 
 async function quickSwitchGame(nextGame: GameInfo) {
   await store.selectGame(nextGame)
 }
 
+async function setBackgroundMode(mode: 'dynamic' | 'static') {
+  const gameId = game.value?.id
+  if (!gameId) return
+  isBackgroundVideoPaused.value = false
+  await store.setBackgroundConfig(gameId, { bgType: mode === 'dynamic' ? 'video' : 'static' })
+}
+
+function showBackgroundActionMessage(message: string) {
+  backgroundActionMessage.value = message
+  if (backgroundActionTimer) clearTimeout(backgroundActionTimer)
+  backgroundActionTimer = setTimeout(() => {
+    backgroundActionMessage.value = ''
+    backgroundActionTimer = null
+  }, 1800)
+}
+
+async function copyCurrentBackground() {
+  const sourceUrl = currentBackgroundUrl.value
+  if (!sourceUrl) return
+  const success = await window.api.copyBackgroundFile(sourceUrl)
+  showBackgroundActionMessage(success ? '\u80cc\u666f\u6587\u4ef6\u5df2\u590d\u5236' : '\u590d\u5236\u80cc\u666f\u6587\u4ef6\u5931\u8d25')
+}
+
+async function saveCurrentBackgroundAs() {
+  const sourceUrl = currentBackgroundUrl.value
+  if (!sourceUrl) return
+  const success = await window.api.saveBackgroundFile(sourceUrl)
+  if (success) showBackgroundActionMessage('\u80cc\u666f\u6587\u4ef6\u5df2\u53e6\u5b58\u4e3a')
+}
+
+function toggleBackgroundVideo() {
+  if (!showVideoBackground.value) return
+  isBackgroundVideoPaused.value = !isBackgroundVideoPaused.value
+}
+
+
 watch(() => game.value?.id, () => {
   iconLoadFailed.value = false; bgLoadFailed.value = false; videoLoadFailed.value = false
   void loadPlaytime(); void preloadQuickSwitchAssets()
+  isBackgroundVideoPaused.value = false
+  showBackgroundSettings.value = false
   if (game.value) void store.detectGameDetails(game.value)
 }, { immediate: true })
+
+watch(() => backgroundConfig.value?.customBgFile, async (file) => {
+  if (file) {
+    try { customBgFileUrl.value = await window.api.getBackgroundFileUrl(file) }
+    catch { customBgFileUrl.value = null }
+  } else {
+    customBgFileUrl.value = null
+  }
+}, { immediate: true })
+
+watch(backgroundVideoUrl, () => {
+  isBackgroundVideoPaused.value = false
+})
 
 watch(isRunning, (running) => {
   if (running && !runtimeTimer) {
@@ -359,6 +510,7 @@ watch(isRunning, (running) => {
 }, { immediate: true })
 
 onMounted(() => {
+  window.addEventListener('mousemove', updateBackgroundToolbarVisibility, { passive: true })
   removeMaintenanceProgressListener = window.api.onGameMaintenanceProgress(({ gameId, progress }) => {
     if (downloadGameId.value !== gameId) return
     downloadProgress.value = progress
@@ -401,6 +553,7 @@ async function handleInstallConfirm(path: string) {
     showDownloadFloating.value = false; downloadProgress.value = null; downloadGameId.value = null; downloadGameName.value = ''
     showSuccessToast.value = true
     if (toastTimer) clearTimeout(toastTimer)
+  if (backgroundActionTimer) clearTimeout(backgroundActionTimer)
     toastTimer = setTimeout(() => { showSuccessToast.value = false }, 2500)
   } catch (error) {
     showDownloadFloating.value = false; downloadProgress.value = null; downloadPaused.value = false
@@ -417,12 +570,11 @@ async function handleLocate() { if (!game.value?.id) return; await store.locateG
 
 async function handleKillGame() {
   if (!game.value?.id || isKilling.value) return
-  const confirmed = window.confirm(`\u786e\u5b9a\u8981\u7ed3\u675f ${game.value.name} \u5417\uff1f\n\u672a\u4fdd\u5b58\u7684\u8fdb\u5ea6\u53ef\u80fd\u4f1a\u4e22\u5931\u3002`)
+  const confirmed = await dialog.confirm(`\u786e\u5b9a\u8981\u7ed3\u675f ${game.value.name} \u5417\uff1f\n\u672a\u4fdd\u5b58\u7684\u8fdb\u5ea6\u53ef\u80fd\u4f1a\u4e22\u5931\u3002`)
   if (!confirmed) return
   isKilling.value = true; await store.killGame(); isKilling.value = false
 }
 
-function toggleBackgroundMode() { store.useDynamicBackgrounds = !store.useDynamicBackgrounds; void store.saveSettings() }
 </script>
 
 <style scoped>
@@ -431,12 +583,61 @@ function toggleBackgroundMode() { store.useDynamicBackgrounds = !store.useDynami
   justify-content: flex-end; background: var(--bg-primary); overflow: hidden;
 }
 
+.background-toolbar-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 11;
+  width: auto;
+  height: 58px;
+  pointer-events: none;
+}
+
+.background-toolbar-dock.is-visible :deep(.background-toolbar),
+.background-toolbar-dock.is-open :deep(.background-toolbar),
+.background-toolbar-dock:focus-within :deep(.background-toolbar) {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.background-settings-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 2px);
+  z-index: 23;
+  width: min(360px, calc(100vw - 28px));
+  max-height: min(420px, calc(100vh - 180px));
+  overflow: auto;
+  padding: 10px 14px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(8, 12, 16, 0.76);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  backdrop-filter: blur(12px) saturate(118%);
+  -webkit-backdrop-filter: blur(12px) saturate(118%);
+}
+
+.background-settings-popover::-webkit-scrollbar { width: 4px; }
+.background-settings-popover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 999px; }
+
+.background-settings-popover-enter-active,
+.background-settings-popover-leave-active { transition: opacity 160ms ease, transform 160ms ease; }
+.background-settings-popover-enter-from,
+.background-settings-popover-leave-to { opacity: 0; transform: translate(-50%, 6px); }
+
+.background-action-toast { position: absolute; left: 50%; bottom: clamp(78px, 11vh, 104px); z-index: 25; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--monet-accent, var(--accent-green)) 36%, transparent); border-radius: 10px; background: rgba(7, 10, 14, 0.58); color: var(--text-primary); font-size: 11px; transform: translateX(-50%); backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); }
+
 .game-bottom-section {
   position: relative; z-index: 10;
   display: grid; align-items: end; gap: clamp(16px, 2.2vw, 28px);
   padding: 0 clamp(18px, 5vw, 64px) clamp(24px, 5vh, 48px);
   width: 100%;
-  background: linear-gradient(to top, rgba(7, 11, 16, 0.82), rgba(7, 11, 16, 0.24) 52%, transparent 100%);
+  background: transparent;
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
@@ -501,10 +702,34 @@ function toggleBackgroundMode() { store.useDynamicBackgrounds = !store.useDynami
 .game-icon-img { width: 100%; height: 100%; object-fit: contain; box-sizing: border-box; }
 
 .game-info-area {
+  position: relative;
+  isolation: isolate;
   flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0;
   padding: 0 8px 4px; border: 0; border-radius: 0;
   background: transparent; box-shadow: none; backdrop-filter: none;
   border-color: var(--monet-border);
+}
+
+/* Protect only the metadata block from bright artwork; the rest of the background stays untouched. */
+.game-info-area::before {
+  content: '';
+  position: absolute;
+  inset: -18px -34px -18px -28px;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 30px;
+  background: radial-gradient(
+    ellipse 72% 92% at 34% 52%,
+    rgba(5, 9, 14, 0.58) 0%,
+    rgba(5, 9, 14, 0.28) 48%,
+    transparent 80%
+  );
+  filter: blur(12px);
+}
+
+.game-info-area > * {
+  position: relative;
+  z-index: 1;
 }
 
 .title-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
@@ -524,6 +749,7 @@ function toggleBackgroundMode() { store.useDynamicBackgrounds = !store.useDynami
   font-size: clamp(10px, 1.05vw, 13px); font-weight: 500;
   letter-spacing: 0.08em; line-height: 1.2;
   text-overflow: ellipsis; white-space: nowrap;
+  text-shadow: 0 2px 7px rgba(0, 0, 0, 0.82);
 }
 
 .game-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -655,9 +881,9 @@ function toggleBackgroundMode() { store.useDynamicBackgrounds = !store.useDynami
 .launch-btn.running:hover .kill-text { display: inline; }
 .launch-btn.running.killing { background: rgba(255, 107, 120, 0.2); color: var(--accent-red); cursor: wait; opacity: 0.6; border-color: rgba(255, 107, 120, 0.42); }
 
-.locate-hint { margin-top: 12px; font-size: 13px; color: var(--text-muted); text-align: center; }
-.locate-link { color: #8892a0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; transition: color 0.2s ease; }
-.locate-link:hover { color: var(--accent-cyan); }
+.locate-hint { display: inline-flex; align-items: center; justify-content: center; align-self: center; gap: 6px; min-height: 26px; margin: 12px auto 0; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--monet-border, var(--border-color)) 72%, rgba(226, 233, 221, 0.2)); border-radius: 999px; background: rgba(10, 16, 22, 0.72); color: rgba(226, 233, 221, 0.72); font-family: Bahnschrift, 'Microsoft YaHei UI', sans-serif; font-size: 11px; font-weight: 600; line-height: 1; letter-spacing: 0.2px; text-align: center; white-space: nowrap; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.18); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72); }
+.locate-link { color: var(--monet-accent-strong, #cbd3df); cursor: pointer; text-decoration: none; transition: color 0.2s ease, filter 0.2s ease; }
+.locate-link:hover { color: var(--monet-accent-strong, var(--accent-cyan)); filter: brightness(1.18); }
 
 .running-tooltip {
   position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%);
@@ -702,7 +928,7 @@ function toggleBackgroundMode() { store.useDynamicBackgrounds = !store.useDynami
 .toast-leave-to { opacity: 0; transform: translateX(-50%) translateY(-10px); }
 
 @media (max-width: 760px) {
-  .game-bottom-section { grid-template-columns: 62px minmax(0, 1fr); gap: 10px; padding: 0 14px 16px; }
+.game-bottom-section { grid-template-columns: 62px minmax(0, 1fr); gap: 10px; padding: 0 14px 16px; }
   .game-icon-switcher { width: 60px; height: 60px; }
   .game-icon-switcher::before { right: -22px; left: -22px; height: 14px; }
   .game-icon-large { width: 62px; height: 62px; }

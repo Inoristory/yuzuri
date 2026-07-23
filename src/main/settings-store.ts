@@ -12,6 +12,14 @@ export interface LaunchPresetSettings {
   options: LaunchOptionsSettings
 }
 
+export interface GameBackgroundSettings {
+  customBgFile: string | null
+  enableCustomBg: boolean
+  bgType: 'auto' | 'video' | 'static' | 'custom'
+  bgVolume: number
+  lastBgFile: string | null
+}
+
 export interface PersistedSettings {
   customPaths?: Record<string, string | null>
   launchArgs?: Record<string, string>
@@ -31,6 +39,7 @@ export interface PersistedSettings {
   downloadSpeedLimit?: number
   screenshotFormat?: string
   autoScreenshot?: boolean
+  backgroundConfigs?: Record<string, GameBackgroundSettings>
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -115,6 +124,22 @@ function normalizeSettings(value: unknown): PersistedSettings {
   for (const key of ['lastCompanyId', 'lastGameId'] as const) {
     const entry = value[key]
     if (typeof entry === 'string' || entry === null) settings[key] = entry as string | null
+  }
+
+  if (isRecord(value.backgroundConfigs)) {
+    const configs: Record<string, GameBackgroundSettings> = {}
+    for (const [gameId, raw] of Object.entries(value.backgroundConfigs)) {
+      if (!isRecord(raw)) continue
+      const bg: GameBackgroundSettings = {
+        customBgFile: typeof raw.customBgFile === 'string' ? raw.customBgFile : null,
+        enableCustomBg: raw.enableCustomBg === true,
+        bgType: ['auto', 'video', 'static', 'custom'].includes(raw.bgType as string) ? raw.bgType as GameBackgroundSettings['bgType'] : 'auto',
+        bgVolume: typeof raw.bgVolume === 'number' ? Math.max(0, Math.min(100, Math.floor(raw.bgVolume))) : 0,
+        lastBgFile: typeof raw.lastBgFile === 'string' ? raw.lastBgFile : null,
+      }
+      configs[gameId] = bg
+    }
+    settings.backgroundConfigs = configs
   }
 
   return settings

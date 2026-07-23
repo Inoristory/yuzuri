@@ -177,14 +177,15 @@
         "Punishing.exe"
       ],
       "pathPatterns": [
-        "Program Files\\Kuro\\?????",
-        "Kuro\\?????",
-        "Games\\?????",
-        "Program Files\\Punishing Gray Raven",
-        "Punishing Gray Raven",
         "Kuro Games\\Punishing Gray Raven",
         "Kuro Games\\PGR",
-        "PGR Game",
+        "Program Files\\Kuro Games\\Punishing Gray Raven",
+        "Program Files\\Kuro Games\\PGR",
+        "Program Files\\Kuro\\Punishing Gray Raven",
+        "Program Files\\Kuro\\PGR",
+        "Games\\Punishing Gray Raven",
+        "Games\\PGR",
+        "Punishing Gray Raven",
         "PGR"
       ],
       "registryKeys": [],
@@ -198,6 +199,10 @@
           "id": "global",
           "name": "\u56fd\u9645\u670d"
         }
+      ],
+      "relativeExePaths": [
+        "PGR.exe",
+        "Punishing.exe"
       ]
     },
     {
@@ -207,18 +212,21 @@
       "company": "Kuro",
       "exeNames": [
         "Wuthering Waves.exe",
-        "Client.exe"
+        "Client.exe",
+        "Client-Win64-Shipping.exe"
       ],
       "pathPatterns": [
-        "Kuro\\??",
+        "Kuro Games\\Wuthering Waves Game",
         "Kuro Games\\Wuthering Waves\\game",
         "Kuro Games\\Wuthering Waves",
-        "Program Files\\Kuro\\??",
+        "Program Files\\Kuro Games\\Wuthering Waves Game",
         "Program Files\\Kuro Games\\Wuthering Waves\\game",
         "Program Files\\Kuro Games\\Wuthering Waves",
-        "Games\\??",
+        "Program Files\\Kuro\\Wuthering Waves Game",
+        "Program Files\\Kuro\\Wuthering Waves",
+        "Games\\Wuthering Waves Game",
         "Games\\Wuthering Waves",
-        "??",
+        "Wuthering Waves Game",
         "Wuthering Waves"
       ],
       "registryKeys": [],
@@ -232,6 +240,11 @@
           "id": "global",
           "name": "\u56fd\u9645\u670d"
         }
+      ],
+      "relativeExePaths": [
+        "Wuthering Waves.exe",
+        "Client.exe",
+        "Client\\Binaries\\Win64\\Client-Win64-Shipping.exe"
       ]
     },
     {
@@ -243,10 +256,13 @@
         "Arknights.exe"
       ],
       "pathPatterns": [
-        "Program Files\\Hypergryph\\????",
-        "Hypergryph\\????",
-        "Games\\????",
-        "Program Files\\Arknights",
+        "Hypergryph\\Arknights",
+        "Hypergryph Launcher\\games\\Arknights Game",
+        "Hypergryph Launcher\\games\\Arknights",
+        "GRYPHLINE\\Arknights",
+        "Program Files\\Hypergryph\\Arknights",
+        "Program Files\\GRYPHLINE\\Arknights",
+        "Games\\Arknights",
         "Arknights"
       ],
       "registryKeys": [],
@@ -260,6 +276,9 @@
           "id": "global",
           "name": "\u56fd\u9645\u670d"
         }
+      ],
+      "relativeExePaths": [
+        "Arknights.exe"
       ]
     },
     {
@@ -271,10 +290,13 @@
         "Endfield.exe"
       ],
       "pathPatterns": [
-        "Program Files\\Hypergryph\\????????",
-        "Hypergryph\\????????",
-        "Games\\????????",
-        "Program Files\\Endfield",
+        "Hypergryph\\Endfield",
+        "Hypergryph Launcher\\games\\Endfield Game",
+        "Hypergryph Launcher\\games\\Endfield",
+        "GRYPHLINE\\Endfield",
+        "Program Files\\Hypergryph\\Endfield",
+        "Program Files\\GRYPHLINE\\Endfield",
+        "Games\\Endfield",
         "Endfield"
       ],
       "registryKeys": [],
@@ -288,6 +310,9 @@
           "id": "global",
           "name": "\u56fd\u9645\u670d"
         }
+      ],
+      "relativeExePaths": [
+        "Endfield.exe"
       ]
     }
   ]

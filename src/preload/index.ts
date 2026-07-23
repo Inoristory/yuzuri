@@ -96,6 +96,8 @@ const api = {
   openFileDialog: (): Promise<string | null> => ipcRenderer.invoke('open-file-dialog'),
   openMediaDialog: (): Promise<string | null> => ipcRenderer.invoke('open-media-dialog'),
   getMediaUrl: (filePath: string): Promise<string | null> => ipcRenderer.invoke('get-media-url', filePath),
+  copyBackgroundFile: (fileUrl: string): Promise<boolean> => ipcRenderer.invoke('copy-background-file', fileUrl),
+  saveBackgroundFile: (fileUrl: string): Promise<boolean> => ipcRenderer.invoke('save-background-file', fileUrl),
   openFolderDialog: (): Promise<string | null> => ipcRenderer.invoke('open-folder-dialog'),
   scanFolderForExe: (gameId: string, folderPath: string): Promise<string | null> => ipcRenderer.invoke('scan-folder-for-exe', gameId, folderPath),
   saveSettings: (settings: string): Promise<boolean> => ipcRenderer.invoke('save-settings', settings),
@@ -118,6 +120,24 @@ const api = {
   // Utilities
   openExternal: (url: string) => ipcRenderer.invoke('open-external', url),
   openLogsFolder: () => ipcRenderer.invoke('open-logs-folder'),
+
+  // Game Settings
+  getGameSettings: (gameId: string): Promise<Record<string, unknown> | null> =>
+    ipcRenderer.invoke('get-game-settings', gameId),
+  setGameSetting: (gameId: string, key: string, value: unknown): Promise<boolean> =>
+    ipcRenderer.invoke('set-game-setting', gameId, key, value),
+  clearSettingsRegistryCache: (): Promise<void> =>
+    ipcRenderer.invoke('clear-settings-registry-cache'),
+
+  // Background management
+  getCustomBackgrounds: (): Promise<Array<{ filePath: string; fileName: string; fileSize: number; isVideo: boolean; creationTime: string }>> =>
+    ipcRenderer.invoke('get-custom-backgrounds'),
+  importCustomBackground: (): Promise<{ fileName: string; filePath: string } | null> =>
+    ipcRenderer.invoke('import-custom-background'),
+  deleteCustomBackground: (filename: string): Promise<boolean> =>
+    ipcRenderer.invoke('delete-custom-background', filename),
+  getBackgroundFileUrl: (filename: string): Promise<string | null> =>
+    ipcRenderer.invoke('get-background-file-url', filename),
 
   // Logger
   getAppLogs: (limit?: number): Promise<LogEntry[]> => ipcRenderer.invoke('get-app-logs', limit ?? 500),

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
-import { ref, reactive, shallowRef, shallowReactive, onUnmounted } from 'vue'
+import { ref, shallowRef, shallowReactive, onUnmounted } from 'vue'
 import type { Company, GameAssets, GameInfo, LaunchOptions, LaunchPreset } from '../types/game'
+import type { GameBackgroundConfig } from '../types/background'
 import { getServerLabel, getDetectMethodLabel, RECENT_GAMES_MAX, PATH_VALIDATION_TTL, POLL_INTERVAL, POLL_START_DELAY, SAVE_DEBOUNCE_MS } from '../utils/game'
 import { PATH_VALIDATION_WORKERS, GIVE_UP_AFTER_MS } from '../../../shared/constants'
 
@@ -41,6 +42,14 @@ export const useGameStore = defineStore('game', () => {
   const downloadSpeedLimit = ref(0)
   const screenshotFormat = ref('png')
   const autoScreenshot = ref(false)
+  const backgroundConfigs = ref<Record<string, GameBackgroundConfig>>({})
+  const defaultBackgroundConfig: GameBackgroundConfig = Object.freeze({
+    bgType: 'auto',
+    enableCustomBg: false,
+    customBgFile: null,
+    bgVolume: 0,
+    lastBgFile: null
+  })
   const gameVersions = ref<Record<string, string | null>>({})
   const gameServers = ref<Record<string, string | null>>({})
   const detectionMethods = ref<Record<string, 'registry' | 'scan' | 'custom' | null>>({})
@@ -118,6 +127,9 @@ export const useGameStore = defineStore('game', () => {
         if (typeof data.autoScreenshot === 'boolean') {
           autoScreenshot.value = data.autoScreenshot
         }
+        if (data.backgroundConfigs && typeof data.backgroundConfigs === 'object') {
+          backgroundConfigs.value = data.backgroundConfigs
+        }
       } catch { /* ignore */ }
     }
   }
@@ -155,9 +167,12 @@ export const useGameStore = defineStore('game', () => {
       }
     }
     const validationQueue = [...pathsToValidate.entries()]
+    let nextValidationIndex = 0
     const validationWorker = async () => {
-      while (validationQueue.length > 0) {
-        const [gameId, path] = validationQueue.shift()!
+      while (nextValidationIndex < validationQueue.length) {
+        const entry = validationQueue[nextValidationIndex++]
+        if (!entry) return
+        const [gameId, path] = entry
         invalidPaths.value[gameId] = !(await validateGamePath(gameId, path))
       }
     }
@@ -273,7 +288,8 @@ export const useGameStore = defineStore('game', () => {
       autoVerifyDownloads: autoVerifyDownloads.value,
       downloadSpeedLimit: downloadSpeedLimit.value,
       screenshotFormat: screenshotFormat.value,
-      autoScreenshot: autoScreenshot.value
+      autoScreenshot: autoScreenshot.value,
+      backgroundConfigs: backgroundConfigs.value
     })
   }
 
@@ -674,6 +690,21 @@ export const useGameStore = defineStore('game', () => {
   const getServerLabelLocal = (serverId: string | null): string => getServerLabel(serverId)
   const getDetectMethodLabelLocal = (method: string | null): string => getDetectMethodLabel(method)
 
+  function getBackgroundConfig(gameId: string): GameBackgroundConfig {
+    const cfg = backgroundConfigs.value[gameId]
+    if (cfg) return cfg
+    return defaultBackgroundConfig
+  }
+
+  async function setBackgroundConfig(gameId: string, config: Partial<GameBackgroundConfig>) {
+    const current = getBackgroundConfig(gameId)
+    backgroundConfigs.value = {
+      ...backgroundConfigs.value,
+      [gameId]: { ...current, ...config }
+    }
+    await saveSettings()
+  }
+
   return {
     companies,
     currentCompany,
@@ -730,7 +761,10 @@ export const useGameStore = defineStore('game', () => {
     getDetectMethodLabel: getDetectMethodLabelLocal,
     loadGameAssets,
     detectGameDetails,
-    saveSettings
+    saveSettings,
+    backgroundConfigs,
+    getBackgroundConfig,
+    setBackgroundConfig
   }
 })
 

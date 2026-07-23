@@ -12,15 +12,15 @@
     <details class="launch-log-section" :open="logsOpen" @toggle="logsOpen = ($event.target as HTMLDetailsElement).open">
       <summary>
         <span>最近启动记录</span>
-        <button class="log-refresh-btn" title="刷新启动记录" @click.prevent="loadLaunchLogs">↻</button>
+        <button class="log-refresh-btn" data-tooltip="刷新启动记录" @click.prevent="loadLaunchLogs">↻</button>
       </summary>
       <div v-if="isLoadingLogs" class="log-empty">正在读取启动记录...</div>
       <div v-else-if="launchLogs.length === 0" class="log-empty">暂无启动记录</div>
       <div v-else class="log-list">
-        <div v-for="(log, index) in launchLogs" :key="`${log.time}-${log.gameId}-${log.exePath}`" class="log-entry" :class="{ failed: !log.success }">
-          <div class="log-status" :class="{ success: log.success }">{{ log.success ? '\u6210\u529f' : '\u5931\u8d25' }}</div>
+        <div v-for="log in launchLogs" :key="`${log.time}-${log.gameId}-${log.exePath}`" class="log-entry" :class="{ failed: !log.success }">
+          <div class="log-status" :class="{ success: log.success }">{{ log.success ? '成功' : '失败' }}</div>
           <div class="log-main">
-            <div class="log-title"><span>{{ gameName(log.gameId) }}</span><span class="log-source">{{ log.source === 'tray' ? '\u6258\u76d8' : '\u7a97\u53e3' }}</span></div>
+            <div class="log-title"><span>{{ gameName(log.gameId) }}</span><span class="log-source">{{ log.source === 'tray' ? '托盘' : '窗口' }}</span></div>
             <div class="log-meta">{{ formatLogTime(log.time) }}<span v-if="log.code"> ? {{ log.code }}</span></div>
             <div v-if="log.error" class="log-error">{{ log.error }}</div>
           </div>

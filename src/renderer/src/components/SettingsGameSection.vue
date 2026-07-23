@@ -1,6 +1,6 @@
 <template>
   <div class="library-section">
-    <div class="content-caption">{{ section === 'games' ? '\u6e38\u620f\u5e93\u4e0e\u7ef4\u62a4' : '\u542f\u52a8\u9009\u9879' }}</div>
+    <div class="content-caption">{{ section === 'games' ? '游戏库与维护' : '启动选项' }}</div>
     <div v-for="company in store.companies" :key="company.id" class="company-group">
       <div class="company-header">
         <span class="company-name">{{ company.name }}</span>
@@ -20,19 +20,19 @@
           </span>
           <div v-if="section === 'games'" class="maintenance-actions">
             <button class="maintenance-btn" :disabled="maintenanceState[game.id]?.busy" @click="checkUpdate(game.id)">
-              {{ maintenanceState[game.id]?.checking ? '\u68c0\u67e5\u4e2d\u2026' : '\u68c0\u67e5\u66f4\u65b0' }}
+              {{ maintenanceState[game.id]?.checking ? '检查中…' : '检查更新' }}
             </button>
             <button v-if="maintenanceState[game.id]?.updateAvailable" class="maintenance-btn update" :disabled="maintenanceState[game.id]?.busy" @click="updateGame(game.id)">
-              {{ maintenanceState[game.id]?.action === 'update' && maintenanceState[game.id]?.busy ? '\u66f4\u65b0\u4e2d\u2026' : '\u66f4\u65b0\u6e38\u620f' }}
+              {{ maintenanceState[game.id]?.action === 'update' && maintenanceState[game.id]?.busy ? '更新中…' : '更新游戏' }}
             </button>
             <button class="maintenance-btn" :disabled="maintenanceState[game.id]?.busy || !store.gamePaths[game.id]" @click="repairGame(game.id)">
-              {{ maintenanceState[game.id]?.action === 'repair' && maintenanceState[game.id]?.busy ? '\u4fee\u590d\u4e2d\u2026' : '\u4fee\u590d\u6e38\u620f' }}
+              {{ maintenanceState[game.id]?.action === 'repair' && maintenanceState[game.id]?.busy ? '修复中…' : '修复游戏' }}
             </button>
             <button class="maintenance-btn danger" :disabled="maintenanceState[game.id]?.busy" @click="reinstallGame(game.id)">
-              {{ maintenanceState[game.id]?.action === 'reinstall' && maintenanceState[game.id]?.busy ? '\u91cd\u88c5\u4e2d\u2026' : '\u91cd\u88c5\u6e38\u620f' }}
+              {{ maintenanceState[game.id]?.action === 'reinstall' && maintenanceState[game.id]?.busy ? '重装中…' : '重装游戏' }}
             </button>
             <button v-if="store.gamePaths[game.id] && !store.invalidPaths[game.id]" class="maintenance-btn danger uninstall" :disabled="maintenanceState[game.id]?.busy" @click="uninstallGame(game.id)">
-              {{ maintenanceState[game.id]?.action === 'uninstall' && maintenanceState[game.id]?.busy ? '\u5378\u8f7d\u4e2d\u2026' : '\u5378\u8f7d\u6e38\u620f' }}
+              {{ maintenanceState[game.id]?.action === 'uninstall' && maintenanceState[game.id]?.busy ? '卸载中…' : '卸载游戏' }}
             </button>
           </div>
           <span v-if="section === 'games' && maintenanceState[game.id]?.message" class="maintenance-message" :class="{ error: maintenanceState[game.id]?.error }">
@@ -47,8 +47,8 @@
               </select>
               <input v-model="presetNames[game.id]" class="preset-input" placeholder="预设名称" @keydown.enter="savePreset(game.id)" />
               <button class="preset-save" @click="savePreset(game.id)">保存预设</button>
-              <button v-if="store.activePresets[game.id]" class="preset-rename" title="重命名当前预设" @click="renamePreset(game.id)">重命名</button>
-              <button v-if="store.activePresets[game.id]" class="preset-delete" title="删除当前预设" @click="removePreset(game.id)">✕</button>
+              <button v-if="store.activePresets[game.id]" class="preset-rename" data-tooltip="重命名当前预设" @click="renamePreset(game.id)">重命名</button>
+              <button v-if="store.activePresets[game.id]" class="preset-delete" data-tooltip="删除当前预设" @click="removePreset(game.id)">✕</button>
             </div>
             <div class="args-row">
               <span class="args-label">启动参数</span>
@@ -69,8 +69,8 @@
           </details>
         </div>
         <div class="game-actions">
-          <button class="browse-btn" @click="browsePath(game.id)">\u5b9a\u4f4d</button>
-          <button v-if="store.customPaths[game.id]" class="clear-btn" @click="clearPath(game.id)">\u6e05\u9664</button>
+          <button class="browse-btn" @click="browsePath(game.id)">定位</button>
+          <button v-if="store.customPaths[game.id]" class="clear-btn" @click="clearPath(game.id)">清除</button>
         </div>
       </div>
     </div>
@@ -80,10 +80,12 @@
 <script setup lang="ts">
 import { onMounted, reactive } from 'vue'
 import { useGameStore } from '../stores/game'
+import { useDialogStore } from '../stores/dialog'
 
 const store = useGameStore()
+const dialog = useDialogStore()
 const presetNames = reactive<Record<string, string>>({})
-const props = defineProps<{ section: 'games' | 'launch' }>()
+defineProps<{ section: 'games' | 'launch' }>()
 const emit = defineEmits<{ saved: [] }>()
 
 interface MaintenanceState { busy?: boolean; checking?: boolean; updateAvailable?: boolean; action?: 'update' | 'repair' | 'reinstall' | 'uninstall'; message?: string; error?: boolean }
@@ -191,7 +193,7 @@ async function repairGame(gameId: string) {
 
 async function uninstallGame(gameId: string) {
   if (!store.gamePaths[gameId]) return
-  if (!window.confirm('\u5378\u8f7d\u4f1a\u5220\u9664\u6574\u4e2a\u6e38\u620f\u5b89\u88c5\u6587\u4ef6\u5939\uff0c\u4e14\u65e0\u6cd5\u6062\u590d\uff0c\u662f\u5426\u7ee7\u7eed\uff1f')) return
+  if (!await dialog.confirm('\u5378\u8f7d\u4f1a\u5220\u9664\u6574\u4e2a\u6e38\u620f\u5b89\u88c5\u6587\u4ef6\u5939\uff0c\u4e14\u65e0\u6cd5\u6062\u590d\uff0c\u662f\u5426\u7ee7\u7eed\uff1f')) return
   const state = stateFor(gameId)
   state.busy = true
   state.action = 'uninstall'
@@ -214,7 +216,7 @@ async function uninstallGame(gameId: string) {
 }
 
 async function reinstallGame(gameId: string) {
-  if (!window.confirm('\u91cd\u88c5\u4f1a\u4e0b\u8f7d\u5b8c\u6574\u6e38\u620f\u5305\u5e76\u8986\u76d6\u76ee\u6807\u6587\u4ef6\u5939\u4e2d\u7684\u540c\u540d\u6587\u4ef6\uff0c\u662f\u5426\u7ee7\u7eed\uff1f')) return
+  if (!await dialog.confirm('\u91cd\u88c5\u4f1a\u4e0b\u8f7d\u5b8c\u6574\u6e38\u620f\u5305\u5e76\u8986\u76d6\u76ee\u6807\u6587\u4ef6\u5939\u4e2d\u7684\u540c\u540d\u6587\u4ef6\uff0c\u662f\u5426\u7ee7\u7eed\uff1f')) return
   const state = stateFor(gameId)
   state.busy = true
   state.action = 'reinstall'
@@ -231,10 +233,6 @@ async function reinstallGame(gameId: string) {
   } finally {
     state.busy = false
   }
-}
-
-function gameName(gameId: string): string {
-  return store.getGameById(gameId)?.name || gameId
 }
 
 function displayPath(gameId: string): string {
@@ -276,21 +274,21 @@ async function updateArgs(gameId: string, args: string) {
   emit('saved')
 }
 
-function savePreset(gameId: string) {
+async function savePreset(gameId: string) {
   const name = presetNames[gameId]?.trim()
   if (!name) return
-  if (store.launchPresets[gameId]?.[name] && !window.confirm('\u9884\u8bbe\u5df2\u5b58\u5728\uff0c\u662f\u5426\u8986\u76d6\u5f53\u524d\u914d\u7f6e\uff1f')) return
+  if (store.launchPresets[gameId]?.[name] && !await dialog.confirm('\u9884\u8bbe\u5df2\u5b58\u5728\uff0c\u662f\u5426\u8986\u76d6\u5f53\u524d\u914d\u7f6e\uff1f')) return
   store.saveLaunchPreset(gameId, name)
   presetNames[gameId] = ''
 }
 
-function renamePreset(gameId: string) {
+async function renamePreset(gameId: string) {
   const oldName = store.activePresets[gameId]
   if (!oldName) return
-  const nextName = window.prompt('\u8bf7\u8f93\u5165\u65b0\u7684\u9884\u8bbe\u540d\u79f0', oldName)?.trim()
+  const nextName = (await dialog.prompt('\u8bf7\u8f93\u5165\u65b0\u7684\u9884\u8bbe\u540d\u79f0', oldName))?.trim()
   if (!nextName || nextName === oldName) return
   if (store.launchPresets[gameId]?.[nextName]) {
-    window.alert('\u8be5\u540d\u79f0\u7684\u9884\u8bbe\u5df2\u5b58\u5728\u3002')
+    await dialog.alert('\u8be5\u540d\u79f0\u7684\u9884\u8bbe\u5df2\u5b58\u5728\u3002')
     return
   }
   store.renameLaunchPreset(gameId, oldName, nextName)

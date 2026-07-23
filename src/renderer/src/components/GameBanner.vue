@@ -4,7 +4,7 @@
     :class="{ detected: props.game.exePath, invalid: store.invalidPaths[props.game.id] }"
     role="button"
     tabindex="0"
-    :aria-label="`\u9009\u62E9 ${props.game.name}`"
+    :aria-label="`选择 ${props.game.name}`"
     :style="{ animationDelay: `${props.index * 0.07}s` }"
     @click="selectGame"
     @keydown.enter="selectGame"

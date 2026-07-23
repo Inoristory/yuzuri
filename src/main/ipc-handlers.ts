@@ -1,12 +1,13 @@
-import { app, ipcMain, dialog, systemPreferences, shell } from 'electron'
-import { join } from 'path'
-import { pathToFileURL } from 'url'
+import { app, ipcMain, dialog, systemPreferences, shell, clipboard, nativeImage } from 'electron'
+import { join, basename, extname } from 'path'
+import { execFileSync } from 'child_process'
+import { pathToFileURL, fileURLToPath } from 'url'
 import { accessSync, constants, statSync, existsSync } from 'fs'
-import { readFile } from 'fs/promises'
+import { readFile, copyFile } from 'fs/promises'
 import * as platform from './platform'
 import { mainWindow, setTray, tray } from './state'
 import { settingsStore } from './settings'
-import { writeDiagnosticLog, type LaunchLogEntry } from './log'
+import { type LaunchLogEntry } from './log'
 import { getGameAssetsCached } from './assets'
 import { getPlaytimeSessions, getPlaytimeSummary } from './runtime'
 import {
@@ -26,6 +27,10 @@ import {
 import { logger } from './logger'
 import { scheduleTrayMenuRefresh } from './tray'
 import type { GameUpdateCheckResult } from './game-maintenance'
+import {
+  getAllGameSettings, setResolutionSettings, setStarRailGraphicsModel,
+  setStarRailFPS, setGenshinHDR, setVoiceLanguage, clearKeyCache
+} from './game-settings-registry'
 
 function getSystemAccentColor(): string | null {
   try {
@@ -199,7 +204,7 @@ ipcMain.handle('cancel-download', async () => cancelDownload())
 ipcMain.handle('open-media-dialog', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openFile'],
-    filters: [{ name: 'Background Image', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
+    filters: [{ name: 'Background Media', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'mp4', 'mkv', 'webm'] }]
   })
   return result.canceled ? null : result.filePaths[0]
 })
@@ -207,6 +212,75 @@ ipcMain.handle('open-media-dialog', async () => {
 ipcMain.handle('get-media-url', (_, filePath: string) => {
   if (typeof filePath !== 'string' || !filePath.trim()) return null
   return pathToFileURL(filePath).toString()
+})
+
+function resolveLocalBackgroundFile(fileUrl: string): string | null {
+  if (typeof fileUrl !== 'string' || !fileUrl.trim()) return null
+  try {
+    const parsed = new URL(fileUrl)
+    if (parsed.protocol !== 'file:') return null
+    const filePath = fileURLToPath(parsed)
+    return existsSync(filePath) ? filePath : null
+  } catch {
+    return null
+  }
+}
+
+function copyFileToClipboard(filePath: string): boolean {
+  if (process.platform === 'win32') {
+    try {
+      const escapedPath = filePath.replace(/'/g, "''")
+      execFileSync('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `$ErrorActionPreference = 'Stop'; Set-Clipboard -LiteralPath '${escapedPath}'`
+      ], { stdio: 'ignore', windowsHide: true })
+      return true
+    } catch {
+      // Fall through to the Electron clipboard fallback.
+    }
+  }
+
+  try {
+    const image = nativeImage.createFromPath(filePath)
+    if (!image.isEmpty()) {
+      clipboard.writeImage(image)
+      return true
+    }
+  } catch {
+    // Fall through to copying the source path.
+  }
+  clipboard.writeText(filePath)
+  return true
+}
+
+ipcMain.handle('copy-background-file', (_, fileUrl: string) => {
+  const filePath = resolveLocalBackgroundFile(fileUrl)
+  if (!filePath) return false
+  try {
+    return copyFileToClipboard(filePath)
+  } catch {
+    return false
+  }
+})
+
+ipcMain.handle('save-background-file', async (_, fileUrl: string) => {
+  const filePath = resolveLocalBackgroundFile(fileUrl)
+  if (!filePath) return false
+  const result = await dialog.showSaveDialog({
+    defaultPath: basename(filePath),
+    filters: [{ name: 'Background Media', extensions: [extname(filePath).replace('.', '')] }]
+  })
+  if (result.canceled || !result.filePath) return false
+  try {
+    if (result.filePath.toLowerCase() !== filePath.toLowerCase()) {
+      await copyFile(filePath, result.filePath)
+    }
+    return true
+  } catch {
+    return false
+  }
 })
 
 ipcMain.handle('open-file-dialog', async () => {
@@ -277,6 +351,46 @@ ipcMain.handle('get-launch-logs', async (_, limit: number = 80): Promise<LaunchL
   }
 })
 
+// --- Game Settings (Registry: Resolution, FPS, HDR, etc.) ---
+
+ipcMain.handle('get-game-settings', async (_, gameId: string) => {
+  if (typeof gameId !== 'string') return null
+  return await getAllGameSettings(gameId)
+})
+
+ipcMain.handle('set-game-setting', async (_, gameId: string, key: string, value: unknown) => {
+  if (typeof gameId !== 'string' || typeof key !== 'string') return false
+  try {
+    switch (key) {
+      case 'resolution': {
+        const v = value as { width: number; height: number; isFullScreen: boolean }
+        return await setResolutionSettings(gameId, v.width, v.height, v.isFullScreen)
+      }
+      case 'starRailGraphics': {
+        return await setStarRailGraphicsModel(gameId, value as Record<string, unknown>)
+      }
+      case 'fps': {
+        return await setStarRailFPS(gameId, value as number)
+      }
+      case 'hdr': {
+        const v = value as { enabled: boolean; maxLuminance: number; scenePaperWhite: number; uiPaperWhite: number }
+        return await setGenshinHDR(gameId, v.enabled, v.maxLuminance, v.scenePaperWhite, v.uiPaperWhite)
+      }
+      case 'voiceLanguage': {
+        return await setVoiceLanguage(gameId, value as number)
+      }
+      default:
+        return false
+    }
+  } catch {
+    return false
+  }
+})
+
+ipcMain.handle('clear-settings-registry-cache', async () => {
+  clearKeyCache()
+})
+
 // --- Game Assets ---
 
 ipcMain.handle('get-game-assets', (_, gameId: string) => {
@@ -287,4 +401,29 @@ ipcMain.handle('get-game-assets', (_, gameId: string) => {
 
 ipcMain.handle('get-app-logs', async (_, limit?: number) => {
   return await logger.getRecent(limit ?? 500)
+})
+
+// --- Background Management ---
+
+import {
+  listBackgroundFiles, deleteBackgroundFile, openAndImportBgFile,
+  getBackgroundFileUrl
+} from './background-service'
+
+ipcMain.handle('get-custom-backgrounds', () => {
+  return listBackgroundFiles()
+})
+
+ipcMain.handle('import-custom-background', async () => {
+  return await openAndImportBgFile()
+})
+
+ipcMain.handle('delete-custom-background', (_, filename: string) => {
+  if (typeof filename !== 'string') return false
+  return deleteBackgroundFile(filename)
+})
+
+ipcMain.handle('get-background-file-url', (_, filename: string) => {
+  if (typeof filename !== 'string') return null
+  return getBackgroundFileUrl(filename)
 })

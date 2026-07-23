@@ -1,7 +1,8 @@
-import { access, readFile, stat } from 'fs/promises'
+import { readFile, stat, readdir as readdirAsync } from 'fs/promises'
 import { existsSync, readFileSync, readdir } from 'fs'
 import { execFile } from 'child_process'
 import { dirname, join, relative, parse as parsePath } from 'path'
+import { homedir } from 'os'
 import { app } from 'electron'
 import { performance } from 'perf_hooks'
 import * as platform from './platform'
@@ -10,7 +11,7 @@ import { settingsStore } from './settings'
 import { writeDiagnosticLog } from './log'
 import { clearGameAssetsCache, clearResourceCache } from './assets'
 import type { PersistedSettings } from './settings-store'
-import { SCAN_SUBDIRS, REGISTRY_CACHE_TTL, COMPANIES_CACHE_TTL, GAME_PATH_CACHE_TTL, GAME_DETAILS_CACHE_TTL, MIHOYO_COMPANY_ID } from '../shared/constants'
+import { SCAN_SUBDIRS, REGISTRY_CACHE_TTL, GAME_PATH_CACHE_TTL, GAME_DETAILS_CACHE_TTL } from '../shared/constants'
 
 export interface GameInfo {
   id: string
@@ -34,6 +35,7 @@ interface GameRegistryEntry {
   nameEn: string
   company: string
   exeNames: string[]
+  relativeExePaths?: string[]
   pathPatterns: string[]
   registryKeys: string[]
   configIniPaths: string[]
@@ -74,8 +76,12 @@ export interface LaunchResult {
 const now = () => performance.now()
 const pLimit = (concurrency: number) => {
   const queue: (() => void)[] = []
+  let queueIndex = 0
   let active = 0
-  const next = () => { if (queue.length > 0) queue.shift()!() }
+  const next = () => {
+    const task = queue[queueIndex++]
+    if (task) task()
+  }
   return <T>(fn: () => Promise<T>): Promise<T> => new Promise((resolve, reject) => {
     const run = () => { active++; fn().then(resolve, reject).finally(() => { active--; next() }) }
     if (active < concurrency) run()
@@ -84,6 +90,51 @@ const pLimit = (concurrency: number) => {
 }
 
 export const MIHOYO_COMPANY_ID = 'miHoYo'
+
+/**
+ * Publisher-specific discovery rules.
+ *
+ * miHoYo games usually expose an install location through the registry, while
+ * Kuro and Hypergryph installations are commonly placed in a user-selected
+ * folder and do not provide a stable registry entry. Keep their discovery
+ * bounded to likely publisher/game roots instead of scanning entire drives.
+ */
+const PUBLISHER_SCAN_PROFILES: Record<string, {
+  rootNames: string[]
+  gameDirectoryNames: Record<string, string[]>
+  maxDepth: number
+}> = {
+  Kuro: {
+    rootNames: ['Kuro Games', 'Kuro', 'Games', 'Game'],
+    gameDirectoryNames: {
+      punishing: ['Punishing Gray Raven Game', 'Punishing Gray Raven', 'Punishing', 'PGR'],
+      wutheringwaves: ['Wuthering Waves Game', 'Wuthering Waves', 'WuWa']
+    },
+    maxDepth: 5
+  },
+  Hypergryph: {
+    rootNames: ['Hypergryph Launcher', 'GRYPHLINE', 'Hypergryph', 'Games', 'Game'],
+    gameDirectoryNames: {
+      arknights: ['Arknights Game', 'Arknights'],
+      endfield: ['Endfield Game', 'Endfield']
+    },
+    maxDepth: 5
+  }
+}
+
+const PUBLISHER_SCAN_IGNORED_DIRECTORIES = new Set([
+  'node_modules',
+  '.git',
+  '.cache',
+  'cache',
+  'caches',
+  'temp',
+  'tmp',
+  '$recycle.bin',
+  'system volume information',
+  'logs',
+  'crashpad'
+])
 
 let DRIVES: string[] = []
 export let GAME_REGISTRY: Record<string, GameRegistryEntry> = {}
@@ -157,6 +208,16 @@ export function loadGameRegistry(): void {
 
 // --- Registry-based Game Detection ---
 
+
+function getGameExecutablePaths(game: GameRegistryEntry): string[] {
+  const paths = game.relativeExePaths?.filter(path => typeof path === 'string' && path.trim())
+  return paths && paths.length > 0 ? paths : game.exeNames
+}
+
+function getGameExecutableNames(game: GameRegistryEntry): Set<string> {
+  return new Set(getGameExecutablePaths(game).map(path => path.split(/[\\/]/).pop()?.toLowerCase()).filter((name): name is string => !!name))
+}
+
 function queryRegistryValue(keyPath: string): Promise<string | null> {
   const cached = registryCache.get(keyPath)
   if (cached && now() - cached.timestamp < REGISTRY_CACHE_TTL) return Promise.resolve(cached.value)
@@ -197,18 +258,170 @@ export async function findGameViaRegistry(gameId: string): Promise<string | null
   const installPaths = await Promise.all(game.registryKeys.map(regKey => queryRegistry(regKey)))
   for (const installPath of installPaths) {
     if (installPath && existsSync(installPath)) {
-      for (const exeName of game.exeNames) {
-        const exePath = join(installPath, exeName)
+      for (const relativePath of getGameExecutablePaths(game)) {
+        const exePath = join(installPath, relativePath)
         if (existsSync(exePath)) return exePath
       }
       for (const subdir of SCAN_SUBDIRS) {
-        for (const exeName of game.exeNames) {
+        for (const exeName of getGameExecutableNames(game)) {
           const exePath = subdir ? join(installPath, subdir, exeName) : join(installPath, exeName)
           if (existsSync(exePath)) return exePath
         }
       }
     }
   }
+  return null
+}
+
+function queryRegistryTreeValues(keyPath: string): Promise<string[]> {
+  return new Promise((resolve) => {
+    execFile('reg.exe', ['query', keyPath, '/s'], { timeout: 5000, windowsHide: true }, (error, stdout) => {
+      if (error || !stdout.trim()) {
+        resolve([])
+        return
+      }
+      const values: string[] = []
+      for (const line of stdout.split(/\r?\n/)) {
+        const match = line.match(/\s+REG_(?:SZ|EXPAND_SZ|MULTI_SZ)\s+(.+)$/i)
+        if (!match) continue
+        for (const value of match[1].split(/\0|;\s*/).map(item => item.trim()).filter(Boolean)) {
+          values.push(value)
+        }
+      }
+      resolve(values)
+    })
+  })
+}
+
+function expandWindowsEnvironment(value: string): string {
+  return value.replace(/%([^%]+)%/g, (_, name: string) => process.env[name] || ('%' + name + '%'))
+}
+
+async function findGameViaKuroRegistry(gameId: string): Promise<string | null> {
+  const game = GAME_REGISTRY[gameId]
+  // ????????????????? KRLauncher ?????????
+  if (!game || game.company !== 'Kuro' || gameId === 'wutheringwaves' || process.platform !== 'win32') return null
+
+  const registryKeys = [
+    'HKCU\\Software\\kurogame\\KRLauncher',
+    'HKLM\\Software\\kurogame\\KRLauncher',
+    'HKLM\\Software\\WOW6432Node\\kurogame\\KRLauncher'
+  ]
+  const values = (await Promise.all(registryKeys.map(queryRegistryTreeValues))).flat()
+  const executableNames = getGameExecutableNames(game)
+
+  for (const rawValue of values) {
+    const candidate = expandWindowsEnvironment(rawValue).replace(/[\\/]+/g, '\\').trim()
+    if (!candidate || /^https?:\/\//i.test(candidate)) continue
+    const executableName = candidate.split(/[\\/]/).pop()?.toLowerCase() || ''
+    if (executableName.endsWith('.exe')) {
+      if (executableNames.has(executableName) && await isFile(candidate)) return candidate
+      continue
+    }
+    try {
+      if ((await stat(candidate)).isDirectory()) {
+        const executable = await resolveGameExecutableInDirectory(gameId, candidate)
+        if (executable) return executable
+      }
+    } catch { /* registry value is not an install path */ }
+  }
+
+  return null
+}
+
+async function findKuroLauncherMetadataFiles(root: string): Promise<string[]> {
+  const queue: Array<{ dir: string; depth: number }> = [{ dir: root, depth: 0 }]
+  const checked = new Set<string>()
+  const matches: string[] = []
+  let queueIndex = 0
+  let visited = 0
+
+  while (queueIndex < queue.length && visited < 3000) {
+    const current = queue[queueIndex++]
+    if (!current || current.depth > 6) continue
+    const normalizedDir = current.dir.replace(/[\\/]+/g, '\\').replace(/\\$/, '').toLowerCase()
+    if (checked.has(normalizedDir)) continue
+    checked.add(normalizedDir)
+    visited++
+
+    let entries
+    try {
+      entries = await readdirAsync(current.dir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+
+    for (const entry of entries) {
+      const entryPath = join(current.dir, entry.name)
+      if (entry.isFile() && entry.name.toLowerCase() === 'kr_starter_game.json') {
+        matches.push(entryPath)
+        continue
+      }
+      if (!entry.isDirectory()) continue
+      if (PUBLISHER_SCAN_IGNORED_DIRECTORIES.has(entry.name.toLowerCase())) continue
+      queue.push({ dir: entryPath, depth: current.depth + 1 })
+    }
+  }
+
+  return matches
+}
+
+function collectPathLikeStrings(value: unknown, result: string[]): void {
+  if (typeof value === 'string') {
+    const normalized = value.trim()
+    if (normalized && !/^https?:\/\//i.test(normalized) && (/^[A-Za-z]:[\\/]/.test(normalized) || /\\/.test(normalized))) {
+      result.push(normalized)
+    }
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectPathLikeStrings(item, result)
+    return
+  }
+  if (!value || typeof value !== 'object') return
+  for (const item of Object.values(value)) collectPathLikeStrings(item, result)
+}
+
+async function findGameViaKuroLauncherMetadata(gameId: string): Promise<string | null> {
+  const game = GAME_REGISTRY[gameId]
+  if (!game || game.company !== 'Kuro') return null
+
+  const appData = process.env.APPDATA || join(homedir(), 'AppData', 'Roaming')
+  const localAppData = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local')
+  const roots = [
+    join(appData, 'KRLauncher'),
+    join(appData, 'kurogame', 'KRLauncher'),
+    join(localAppData, 'KRLauncher')
+  ]
+  const metadataFiles = (await Promise.all(roots.map(root => findKuroLauncherMetadataFiles(root)))).flat()
+  const executableNames = getGameExecutableNames(game)
+
+  for (const metadataFile of metadataFiles) {
+    try {
+      const metadata = JSON.parse(await readFile(metadataFile, 'utf-8')) as unknown
+      const candidates: string[] = []
+      collectPathLikeStrings(metadata, candidates)
+      for (const rawCandidate of candidates) {
+        const candidate = rawCandidate.replace(/[\\/]+/g, '\\')
+        const executableName = candidate.split(/[\\/]/).pop()?.toLowerCase() || ''
+        if (executableName.endsWith('.exe')) {
+          if (executableNames.has(executableName) && await isFile(candidate)) return candidate
+          continue
+        }
+        if (await isFile(candidate)) {
+          if (executableNames.has(executableName)) return candidate
+          continue
+        }
+        try {
+          if ((await stat(candidate)).isDirectory()) {
+            const executable = await resolveGameExecutableInDirectory(gameId, candidate)
+            if (executable) return executable
+          }
+        } catch { /* try the next metadata path */ }
+      }
+    } catch { /* ignore malformed/partial launcher metadata */ }
+  }
+
   return null
 }
 
@@ -312,8 +525,16 @@ export async function detectGameExeEnhanced(gameId: string): Promise<{ exePath: 
     const regPath = await findGameViaRegistry(gameId)
     if (regPath) return { exePath: regPath, detectedVia: 'registry' as const }
     const scanPath = await findGameExe(gameId)
-    return scanPath
-      ? { exePath: scanPath, detectedVia: 'scan' as const }
+    if (scanPath) return { exePath: scanPath, detectedVia: 'scan' as const }
+    if (gameId !== 'wutheringwaves') {
+      const kuroRegistryPath = await findGameViaKuroRegistry(gameId)
+      if (kuroRegistryPath) return { exePath: kuroRegistryPath, detectedVia: 'registry' as const }
+    }
+    const launcherMetadataPath = await findGameViaKuroLauncherMetadata(gameId)
+    if (launcherMetadataPath) return { exePath: launcherMetadataPath, detectedVia: 'scan' as const }
+    const publisherScanPath = await findGameViaPublisherScan(gameId)
+    return publisherScanPath
+      ? { exePath: publisherScanPath, detectedVia: 'scan' as const }
       : { exePath: null, detectedVia: null }
   })()
 
@@ -350,12 +571,134 @@ export async function resolveRelocatedGamePath(gameId: string, configuredPath: s
   const game = GAME_REGISTRY[gameId]
   for (const drive of drives) {
     const candidate = join(drive, relativePath)
-    if (!game?.exeNames.some(name => name.toLowerCase() === (candidate.split(/[\\/]/).pop() || '').toLowerCase())) continue
+    if (!game || !getGameExecutableNames(game).has((candidate.split(/[\\/]/).pop() || '').toLowerCase())) continue
     try {
       if ((await stat(candidate)).isFile()) return candidate
     } catch { /* try another drive */ }
   }
   return null
+}
+
+function getPublisherScanRoots(profile: { rootNames: string[] }): string[] {
+  const roots = new Set<string>()
+  const addRoot = (root: string) => roots.add(root.replace(/[\\/]+$/, ''))
+
+  for (const drive of DRIVES) {
+    for (const rootName of profile.rootNames) {
+      addRoot(join(drive, rootName))
+    }
+  }
+
+  // Also support installations under the current user's game folders. This
+  // covers portable/custom installs without walking the whole user profile.
+  const userRoots = [
+    join(homedir(), 'Games'),
+    join(homedir(), 'Game'),
+    join(homedir(), 'Documents', 'Games'),
+    join(homedir(), 'AppData', 'Local', 'Games')
+  ]
+  for (const root of userRoots) addRoot(root)
+
+  return [...roots]
+}
+
+async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile()
+  } catch {
+    return false
+  }
+}
+
+async function findPublisherGameDirectories(
+  root: string,
+  gameDirectoryNames: string[],
+  maxDepth: number
+): Promise<string[]> {
+  const wantedNames = new Set(gameDirectoryNames.map(name => name.toLowerCase()))
+  const checked = new Set<string>()
+  const queue: Array<{ dir: string; depth: number }> = [{ dir: root, depth: 0 }]
+  const matches: string[] = []
+  let queueIndex = 0
+  let visited = 0
+
+  while (queueIndex < queue.length && visited < 2500) {
+    const current = queue[queueIndex++]
+    if (!current || current.depth > maxDepth) continue
+    const normalizedDir = current.dir.replace(/[\\/]+/g, '\\').replace(/\\$/, '').toLowerCase()
+    if (checked.has(normalizedDir)) continue
+    checked.add(normalizedDir)
+    visited++
+
+    let entries
+    try {
+      entries = await readdirAsync(current.dir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+
+    if (wantedNames.has(current.dir.split(/[\\/]/).pop()?.toLowerCase() || '')) {
+      matches.push(current.dir)
+      // Do not descend into a matched game directory here. The executable
+      // resolver below handles its known relative paths and bounded fallback.
+      continue
+    }
+
+    if (current.depth >= maxDepth) continue
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      if (PUBLISHER_SCAN_IGNORED_DIRECTORIES.has(entry.name.toLowerCase())) continue
+      queue.push({ dir: join(current.dir, entry.name), depth: current.depth + 1 })
+    }
+  }
+
+  return matches
+}
+
+async function resolveGameExecutableInDirectory(gameId: string, directory: string): Promise<string | null> {
+  const game = GAME_REGISTRY[gameId]
+  if (!game) return null
+
+  // Prefer the launcher's canonical executable and known nested binaries.
+  for (const relativePath of getGameExecutablePaths(game)) {
+    const candidate = join(directory, relativePath)
+    if (await isFile(candidate)) return candidate
+  }
+
+  // Only search within a directory already identified as the target game.
+  // This prevents generic names such as Client.exe from matching unrelated
+  // software elsewhere on a drive.
+  return scanFolderForExe(gameId, directory, 4)
+}
+
+async function findGameViaPublisherScan(gameId: string): Promise<string | null> {
+  const game = GAME_REGISTRY[gameId]
+  const profile = game ? PUBLISHER_SCAN_PROFILES[game.company] : undefined
+  const gameDirectoryNames = profile?.gameDirectoryNames[gameId]
+  if (!game || !profile || !gameDirectoryNames?.length) return null
+
+  const roots = getPublisherScanRoots(profile)
+  let next = 0
+  let found: string | null = null
+  const worker = async () => {
+    while (!found) {
+      const index = next++
+      if (index >= roots.length) return
+      const directories = await findPublisherGameDirectories(roots[index], gameDirectoryNames, profile.maxDepth)
+      for (const directory of directories) {
+        const executable = await resolveGameExecutableInDirectory(gameId, directory)
+        if (executable) {
+          found = executable
+          return
+        }
+      }
+    }
+  }
+
+  // Keep publisher scans bounded even when several drives are mounted.
+  const workerCount = Math.min(4, roots.length)
+  await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  return found
 }
 
 async function findGameExe(gameId: string): Promise<string | null> {
@@ -365,8 +708,8 @@ async function findGameExe(gameId: string): Promise<string | null> {
   const candidates = new Set<string>()
   for (const drive of DRIVES) {
     for (const pattern of game.pathPatterns) {
-      for (const exeName of game.exeNames) {
-        candidates.add(join(drive, pattern, exeName))
+      for (const relativePath of getGameExecutablePaths(game)) {
+        candidates.add(join(drive, pattern, relativePath))
       }
     }
   }
@@ -378,10 +721,7 @@ async function findGameExe(gameId: string): Promise<string | null> {
     while (!foundPath) {
       const index = nextCandidate++
       if (index >= candidateList.length) return
-      try {
-        await access(candidateList[index])
-        foundPath = candidateList[index]
-      } catch { /* try the next candidate */ }
+      if (await isFile(candidateList[index])) foundPath = candidateList[index]
     }
   }
 
@@ -531,19 +871,21 @@ export function getLaunchConfig(settings: PersistedSettings, gameId: string): {
   }
 }
 
-export async function scanFolderForExe(gameId: string, folderPath: string): Promise<string | null> {
+export async function scanFolderForExe(gameId: string, folderPath: string, maxDepth = 5): Promise<string | null> {
   const game = GAME_REGISTRY[gameId]
   if (!game) return null
 
-  const exeNames = new Set(game.exeNames.map(name => name.toLowerCase()))
+  const exeNames = getGameExecutableNames(game)
   const checked = new Set<string>()
   const queue: Array<{ dir: string; depth: number }> = [{ dir: folderPath, depth: 0 }]
   const ignoredDirectories = new Set(['node_modules', '.git', 'cache', 'caches', 'temp', 'tmp', '$recycle.bin', 'system volume information'])
+  let queueIndex = 0
 
-  while (queue.length > 0) {
-    const current = queue.shift()!
+  while (queueIndex < queue.length) {
+    const current = queue[queueIndex++]
+    if (!current) break
     const normalizedDir = current.dir.toLowerCase()
-    if (checked.has(normalizedDir) || current.depth > 5) continue
+    if (checked.has(normalizedDir) || current.depth > maxDepth) continue
     checked.add(normalizedDir)
 
     let entries
@@ -559,7 +901,7 @@ export async function scanFolderForExe(gameId: string, folderPath: string): Prom
       }
     }
 
-    if (current.depth >= 5) continue
+    if (current.depth >= maxDepth) continue
     for (const entry of entries) {
       if (!entry.isDirectory() || ignoredDirectories.has(entry.name.toLowerCase())) continue
       queue.push({ dir: join(current.dir, entry.name), depth: current.depth + 1 })

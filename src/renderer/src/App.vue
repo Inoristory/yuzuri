@@ -20,6 +20,7 @@
     </transition>
     <SettingsPanel v-if="store.showSettings" />
     <LogConsole v-if="showLog" />
+    <DialogHost />
   </div>
 </template>
 
@@ -33,6 +34,7 @@ import GamePage from './components/GamePage.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import LogConsole from './components/LogConsole.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
+import DialogHost from './components/DialogHost.vue'
 
 const store = useGameStore()
 const currentCompany = computed(() => store.currentCompany)
@@ -43,6 +45,7 @@ const systemAccentColor = ref<string | null>(null)
 const showCloseToTrayHint = ref(false)
 let removeSystemAccentListener: (() => void) | null = null
 let closeToTrayHintTimer: ReturnType<typeof setTimeout> | null = null
+let closeToTrayHintHideTimer: ReturnType<typeof setTimeout> | null = null
 
 function normalizeSystemAccent(value: string | null): string | null {
   if (!value) return null
@@ -79,13 +82,13 @@ async function loadSystemAccent(): Promise<void> {
 
 onMounted(() => {
   void loadSystemAccent()
-  void store.init().catch((error) => console.error('Failed to initialize game store', error))
+  void store.init().catch((error: unknown) => console.error('Failed to initialize game store', error))
   window.addEventListener('keydown', handleGlobalShortcut)
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
   if (store.closeToTray) {
     closeToTrayHintTimer = setTimeout(() => { showCloseToTrayHint.value = true }, 3000)
-    setTimeout(() => { showCloseToTrayHint.value = false }, 10000)
+    closeToTrayHintHideTimer = setTimeout(() => { showCloseToTrayHint.value = false }, 10000)
   }
 })
 
@@ -95,6 +98,7 @@ onUnmounted(() => {
   window.removeEventListener('online', onOnline)
   window.removeEventListener('offline', onOffline)
   if (closeToTrayHintTimer) clearTimeout(closeToTrayHintTimer)
+  if (closeToTrayHintHideTimer) clearTimeout(closeToTrayHintHideTimer)
 })
 
 function handleGlobalShortcut(event: KeyboardEvent) {
@@ -268,6 +272,36 @@ html, body, #app {
 .btn-secondary:active:not(:disabled) { filter: brightness(0.94); }
 
 button, [role='button'] { font: inherit; letter-spacing: 0; }
+
+button, input, select, textarea {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button { margin: 0; appearance: none; -webkit-appearance: none; }
+
+input[type='range'] {
+  height: 4px;
+  border: 0;
+  border-radius: 999px;
+  outline: 0;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(90deg, var(--accent-green), color-mix(in srgb, var(--accent-green) 22%, rgba(255, 255, 255, 0.16))); }
+input[type='range']::-webkit-slider-thumb { width: 13px; height: 13px; margin-top: -4.5px; border: 2px solid var(--bg-primary); border-radius: 50%; background: var(--accent-green-strong); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-green) 32%, transparent); cursor: pointer; appearance: none; -webkit-appearance: none; }
+input[type='range']::-moz-range-track { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); }
+input[type='range']::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--accent-green); }
+input[type='range']::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid var(--bg-primary); border-radius: 50%; background: var(--accent-green-strong); cursor: pointer; }
+
+input[type='checkbox'], input[type='radio'] { accent-color: var(--accent-green); }
+
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 8px 2px 1px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 150ms ease; }
+details[open] > summary::before { transform: rotate(45deg); }
 input, select, textarea { font: inherit; color: var(--text-primary); }
 ::selection { background: var(--accent-green); color: var(--bg-primary); }
 
@@ -278,6 +312,69 @@ input, select, textarea { font: inherit; color: var(--text-primary); }
 
 button:focus-visible, input:focus-visible, summary:focus-visible, [role='button']:focus-visible {
   outline: 2px solid var(--accent-cyan); outline-offset: 3px;
+}
+
+
+/* Unified YUZURI tooltips: no native browser title bubbles. */
+[data-tooltip] {
+  position: relative;
+}
+
+[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  z-index: 10000;
+  max-width: 220px;
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent-green) 34%, rgba(255, 255, 255, 0.16));
+  border-radius: 7px;
+  background: rgba(8, 12, 17, 0.94);
+  color: var(--text-primary);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: Bahnschrift, 'Microsoft YaHei UI', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -4px);
+  transition: opacity 140ms ease, visibility 140ms ease, transform 140ms ease;
+}
+
+[data-tooltip][data-tooltip-placement='top']::after {
+  top: auto;
+  bottom: calc(100% + 8px);
+  transform: translate(-50%, 4px);
+}
+
+[data-tooltip]:hover::after,
+[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+[data-tooltip][data-tooltip-placement='right']::after {
+  top: 50%;
+  left: calc(100% + 8px);
+  transform: translate(-4px, -50%);
+}
+
+[data-tooltip][data-tooltip-placement='right']:hover::after,
+[data-tooltip][data-tooltip-placement='right']:focus-visible::after {
+  transform: translate(0, -50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tooltip]::after { transition: none; }
 }
 
 button, input, select, textarea, .company-panel, .banner, .titlebar-recent, .titlebar-recent-game,

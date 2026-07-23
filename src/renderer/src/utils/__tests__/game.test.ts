@@ -23,7 +23,7 @@ describe('getServerLabel', () => {
   })
 
   it('all SERVER_LABELS values are non-empty', () => {
-    for (const [key, value] of Object.entries(SERVER_LABELS)) {
+    for (const value of Object.values(SERVER_LABELS)) {
       expect(value).toBeTypeOf('string')
       expect(value.length).toBeGreaterThan(0)
     }
@@ -48,7 +48,7 @@ describe('getDetectMethodLabel', () => {
   })
 
   it('all DETECT_METHOD_LABELS values are non-empty', () => {
-    for (const [key, value] of Object.entries(DETECT_METHOD_LABELS)) {
+    for (const value of Object.values(DETECT_METHOD_LABELS)) {
       expect(value).toBeTypeOf('string')
       expect(value.length).toBeGreaterThan(0)
     }

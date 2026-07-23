@@ -3,7 +3,7 @@ import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { mainWindow, setMainWindow } from './state'
 import { startRuntimeMonitor, stopRuntimeMonitor } from './runtime'
-import { loadGameRegistry, startCompaniesDetection, applyLoginItemSettings } from './game-registry'
+import { loadGameRegistry, applyLoginItemSettings } from './game-registry'
 import { writeDiagnosticLog } from './log'
 import { initTray, destroyTray } from './tray'
 import { settingsStore } from './settings'
@@ -49,9 +49,7 @@ function createWindow(): void {
   setMainWindow(new BrowserWindow({
     width: 1280,
     height: 720,
-    minWidth: 960,
-    minHeight: 600,
-    resizable: true,
+    resizable: false,
     maximizable: false,
     show: false,
     frame: false,

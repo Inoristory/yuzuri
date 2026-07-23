@@ -26,7 +26,8 @@
 - **托盘集成** — 最小化到托盘，右键菜单一键启动任意游戏
 - **游戏时长统计** — 自动记录每次游戏时长，按今日/本周/总计汇总
 - **驱动器迁移** — 游戏路径自动迁移（盘符变更后自动搜索新位置）
-- **自定义背景** — 支持静态/动态背景切换，可自定义背景图片
+- **自定义背景** — 支持每游戏独立背景配置（自动/动态/静态/自定义），视频背景音量调节，文件管理
+- **图形设置** — 内嵌注册表级图形配置面板（分辨率、HDR、帧率、画质等），支持原神/星穹铁道
 - **日志系统** — 结构化日志，支持实时浏览和过滤
 
 ## Supported Games
@@ -108,6 +109,7 @@ yuzuri/
 │   │   ├── platform.ts           # OS 抽象层（进程枚举、文件系统）
 │   │   ├── runtime.ts            # 运行计时 & 游戏时长持久化
 │   │   ├── settings-store.ts     # 设置持久化（原子写入 + 备份）
+│   │   ├── background-service.ts # 自定义背景文件管理（导入/删除/列举）
 │   │   ├── logger.ts             # 结构化日志系统
 │   │   ├── log.ts                # 启动日志
 │   │   ├── state.ts              # 全局状态（窗口引用等）
@@ -123,6 +125,7 @@ yuzuri/
 │           ├── App.vue           # 根组件
 │           ├── env.d.ts          # 环境类型声明
 │           ├── types/            # TypeScript 类型定义
+│           │   └── background.ts # 背景系统类型（BackgroundType, GameBackgroundConfig）
 │           ├── utils/            # 工具函数 + 单元测试
 │           ├── stores/           # Pinia 状态管理
 │           │   └── game.ts       # 游戏状态 & 设置 Store
@@ -133,7 +136,11 @@ yuzuri/
 │               ├── GameSelector.vue       # 游戏选择器
 │               ├── GameBanner.vue         # 游戏横幅
 │               ├── GamePage.vue           # 游戏详情/启动页面
-│               ├── GameBackground.vue     # 动态/静态背景
+│               ├── GameBackground.vue     # 游戏背景渲染（视频/图片，支持音量调节）
+│               ├── GameBackgroundCard.vue # 背景设置内容（类型选择、音量、自定义文件）
+│               ├── GameSidebar.vue        # 左侧工具栏 + 共享子面板（图形设置/背景设置）
+│               ├── GraphicsSettingsPanel.vue # 图形设置内容（分辨率、HDR、帧率、画质）
+│               ├── BackgroundSettingsPanel.vue # 自定义背景文件管理面板
 │               ├── GameSettingsPanel.vue  # 单游戏设置面板
 │               ├── SettingsPanel.vue      # 应用全局设置面板
 │               ├── SettingsGameSection.vue    # 设置 - 游戏管理
@@ -173,7 +180,7 @@ Renderer (Vue 3 + Pinia)
 ### Key Design Decisions
 
 - **全双工通信** — `ipcMain.handle` + `invoke` 用于请求-响应模式，`webContents.send` + `on` 用于主进程推送事件
-- **严格安全隔离** — 渲染进程无法直接访问 Node.js API，仅通过 `window.api`（`contextBridge`）与主进程交互，共计 25+ API 方法、36 个 IPC 通道、6 个推送事件
+- **严格安全隔离** — 渲染进程无法直接访问 Node.js API，仅通过 `window.api`（`contextBridge`）与主进程交互，共计 30+ API 方法、40+ IPC 通道、6 个推送事件
 - **集中化配置** — 所有魔数、超时、并发数集中在 `src/shared/constants.ts`，主进程和渲染进程统一引用
 - **原子写入** — 设置文件通过 `write -> rename` 原子操作 + `.bak` 备份保障数据安全
 - **Sophon Chunk 协议** — 原生实现米哈游的资源下载协议，纯 JS 实现（zstd 解压使用 `fzstd`），无需原生模块
@@ -216,7 +223,7 @@ pnpm test:watch
 - 窗口行为（关闭到托盘、启动后隐藏、开机自启）
 - 下载路径与限速
 - 截图路径与格式
-- 动态背景开关
+- 每游戏背景配置（类型、自定义文件、音量）
 - 最近游戏记录
 
 ## Troubleshooting

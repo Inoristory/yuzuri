@@ -11,7 +11,7 @@
             <span class="fp-title">{{ gameName }}</span>
             <span class="fp-status">{{ isPaused ? '已暂停' : statusText }}</span>
           </div>
-          <button class="fp-close" @click="handleCancel" title="取消下载">
+          <button class="fp-close" @click="handleCancel" data-tooltip="取消下载">
             &times;
           </button>
         </div>
@@ -48,7 +48,7 @@
 
           <div class="fp-phase-bar">
             <div
-              v-for="(phase, i) in phases"
+              v-for="(_, i) in phases"
               :key="i"
               class="fp-phase-dot"
               :class="{ active: i === currentPhaseIndex, done: i < currentPhaseIndex }"
@@ -81,7 +81,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { computed } from 'vue'
 
 const props = defineProps<{
   gameName: string
@@ -103,11 +103,6 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
-const isPaused = ref(props.isPaused)
-const isActive = ref(props.isActive)
-
-watch(() => props.isPaused, (v) => { isPaused.value = v })
-watch(() => props.isActive, (v) => { isActive.value = v })
 
 const statusText = computed(() => {
   if (!props.progress) return ''
@@ -174,7 +169,7 @@ const currentPhaseLabel = computed(() => {
 })
 
 function handlePauseResume() {
-  if (isPaused.value) {
+  if (props.isPaused) {
     emit('resume')
   } else {
     emit('pause')

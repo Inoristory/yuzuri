@@ -41,7 +41,7 @@
             <div class="section-title">&#x5E94;&#x7528;&#x884C;&#x4E3A;</div>
             <button class="detect-refresh-btn" :disabled="store.isDetecting" @click="refreshGames">
               <span v-if="store.isDetecting" class="mini-spinner"></span>
-              {{ store.isDetecting ? '\u68C0\u6D4B\u4E2D' : '\u91CD\u65B0\u68C0\u6D4B\u6E38\u620F' }}
+              {{ store.isDetecting ? '检测中' : '重新检测游戏' }}
             </button>
           </div>
           <label class="preference-toggle">
@@ -56,10 +56,6 @@
             <input v-model="store.launchOnStartup" type="checkbox" @change="store.saveSettings()" />
             <span><strong>&#x5F00;&#x673A;&#x968F;&#x7CFB;&#x7EDF;&#x542F;&#x52A8;</strong><small>&#x9ED8;&#x8BA4;&#x5173;&#x95ED;&#xFF0C;&#x5F00;&#x542F;&#x540E;&#x4F1A;&#x6536;&#x8D77;&#x5E94;&#x7528;&#x7A97;&#x53E3;</small></span>
           </label>
-          <label class="preference-toggle">
-            <input v-model="store.useDynamicBackgrounds" type="checkbox" @change="store.saveSettings()" />
-            <span><strong>&#x542F;&#x7528;&#x52A8;&#x6001;&#x6E38;&#x620F;&#x80CC;&#x666F;</strong><small>&#x652F;&#x6301;&#x52A8;&#x6001;&#x80CC;&#x666F;&#x7684;&#x6E38;&#x620F;&#x53EF;&#x5728;&#x8BE6;&#x60C5;&#x9875;&#x5207;&#x6362;&#x52A8;&#x6001;&#x6216;&#x9759;&#x6001;&#x663E;&#x793A;</small></span>
-          </label>
         </section>
 
         <section v-if="activeSection === 'about'" class="app-page about-page">
@@ -67,13 +63,14 @@
           <div class="about-meta"><span>&#x5F53;&#x524D;&#x7248;&#x672C;</span><strong>1.0.0</strong><span>&#x6784;&#x5EFA;&#x7248;&#x672C;</span><strong>2026.07</strong></div>
           <button class="settings-action-button" @click="refreshGames">&#x68C0;&#x67E5;&#x66F4;&#x65B0;</button>
           <h3>相关链接</h3><div class="link-list"><button @click="openUrl('https://github.com/Inoristory/yuzuri')">官方网站</button><button @click="openUrl('https://github.com/Inoristory/yuzuri')">GitHub</button><button @click="openUrl('https://github.com/Inoristory/yuzuri/issues')">问题反馈</button><button @click="openUrl('https://github.com/Inoristory/yuzuri')">使用文档</button></div>
+          <h3>特别感谢</h3><div class="link-list thanks-list"><button @click="openUrl('https://github.com/HaiyuGame/Haiyu')"><strong>Haiyu</strong><span>鸣潮启动器</span></button><button @click="openUrl('https://github.com/Scighost/Starward')"><strong>Starward</strong><span>游戏启动器项目</span></button></div>
         </section>
 
         <section v-if="activeSection === 'downloads'" class="app-page">
           <div class="app-page-title"><span class="section-label">DOWNLOADS</span><h2>&#x4E0B;&#x8F7D;</h2></div>
           <label class="settings-field"><span>&#x9ED8;&#x8BA4;&#x5B89;&#x88C5;&#x8DEF;&#x5F84;</span><div class="field-inline"><button class="settings-action-button" @click="chooseDownloadPath">&#x5B9A;&#x4F4D;</button><span class="path-chip">{{ store.downloadPath || '未设置' }}</span></div></label>
-          <label class="preference-toggle"><input v-model="store.autoVerifyDownloads" type="checkbox" @change="store.saveSettings()" /><span><strong>&#x4E0B;&#x8F7D;&#x540E;&#x81EA;&#x52A8;&#x6821;&#x9A8C;&#x6587;&#x4EF6;</strong><small>&#x786E;&#x4FDD;&#x4E0B;&#x8F7D;&#x5185;&#x5BB9;&#x5B8C\u6574\u53EF\u7528;</small></span></label>
-          <label class="settings-field"><span>&#x901F;&#x5EA6;&#x9650;&#x5236;</span><div class="field-inline"><input v-model.number="store.downloadSpeedLimit" class="number-input" type="number" min="0" @change="store.saveSettings()" /><span>KB/s\uff080 \u8868\u793a\u4e0d\u9650\u901f\uff09</span></div></label>
+          <label class="preference-toggle"><input v-model="store.autoVerifyDownloads" type="checkbox" @change="store.saveSettings()" /><span><strong>&#x4E0B;&#x8F7D;&#x540E;&#x81EA;&#x52A8;&#x6821;&#x9A8C;&#x6587;&#x4EF6;</strong><small>&#x786E;&#x4FDD;&#x4E0B;&#x8F7D;&#x5185;&#x5BB9;&#x5B8C整可用;</small></span></label>
+          <label class="settings-field"><span>&#x901F;&#x5EA6;&#x9650;&#x5236;</span><div class="field-inline"><input v-model.number="store.downloadSpeedLimit" class="number-input" type="number" min="0" @change="store.saveSettings()" /><span>KB/s（0 表示不限速）</span></div></label>
         </section>
 
         <section v-if="activeSection === 'files'" class="app-page">
@@ -94,6 +91,7 @@
 
 
         <SettingsHistorySection v-if="activeSection === 'history'" />
+        <BackgroundSettingsPanel v-if="activeSection === 'backgrounds'" />
       </div>
 
       <div class="settings-footer">
@@ -113,15 +111,17 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useGameStore } from '../stores/game'
+import type { Company, GameInfo } from '../types/game'
 import SettingsGameSection from './SettingsGameSection.vue'
 import SettingsHistorySection from './SettingsHistorySection.vue'
+import BackgroundSettingsPanel from './BackgroundSettingsPanel.vue'
 
 const store = useGameStore()
 const saveIndicator = ref('')
 const settingsRef = ref<HTMLElement | null>(null)
 
 
-type SettingsSection = 'games' | 'launch' | 'about' | 'general' | 'downloads' | 'files' | 'screenshots' | 'history'
+type SettingsSection = 'games' | 'launch' | 'about' | 'general' | 'downloads' | 'files' | 'screenshots' | 'history' | 'backgrounds'
 const activeSection = ref<SettingsSection>('games')
 const sectionItems: Array<{ id: SettingsSection; label: string; icon: string }> = [
   { id: 'about', label: '\u5173\u4e8e', icon: '\u24d8' },
@@ -131,7 +131,8 @@ const sectionItems: Array<{ id: SettingsSection; label: string; icon: string }> 
   { id: 'screenshots', label: '\u6e38\u620f\u622a\u56fe', icon: '\u25a7' },
   { id: 'games', label: '\u6e38\u620f\u7ba1\u7406', icon: '\u2302' },
   { id: 'launch', label: '\u542f\u52a8\u9009\u9879', icon: '\u25b6' },
-  { id: 'history', label: '\u6e38\u73a9\u8bb0\u5f55', icon: '\u25f7' }
+  { id: 'history', label: '\u6e38\u73a9\u8bb0\u5f55', icon: '\u25f7' },
+  { id: 'backgrounds', label: '\u80cc\u666f', icon: '\u25d1' }
 ]
 const activeSectionDescription = computed(() => ({
   about: '\u5173\u4e8e\u542f\u52a8\u5668\u4e0e\u5f00\u53d1\u4fe1\u606f',
@@ -141,12 +142,13 @@ const activeSectionDescription = computed(() => ({
   screenshots: '\u6e38\u620f\u622a\u56fe\u8def\u5f84\u3001\u5feb\u6377\u952e\u4e0e\u56fe\u7247\u683c\u5f0f',
   games: '\u7ba1\u7406\u6e38\u620f\u8def\u5f84\u3001\u66f4\u65b0\u3001\u4fee\u590d\u4e0e\u91cd\u88c5',
   launch: '\u4e3a\u6bcf\u4e2a\u6e38\u620f\u914d\u7f6e\u542f\u52a8\u53c2\u6570\u4e0e\u9884\u8bbe',
-  history: '\u67e5\u770b\u6700\u8fd1\u542f\u52a8\u8bb0\u5f55\u548c\u6e38\u620f\u65f6\u957f'
+  history: '\u67e5\u770b\u6700\u8fd1\u542f\u52a8\u8bb0\u5f55\u548c\u6e38\u620f\u65f6\u957f',
+  backgrounds: '\u7ba1\u7406\u81ea\u5b9a\u4e49\u80cc\u666f\u6587\u4ef6'
 }[activeSection.value]))
-const allGames = computed(() => store.companies.flatMap(company => company.games))
+const allGames = computed(() => store.companies.flatMap((company: Company) => company.games))
 const totalGameCount = computed(() => allGames.value.length)
-const installedCount = computed(() => allGames.value.filter(game => !!(store.customPaths[game.id] || store.gamePaths[game.id]) && !store.invalidPaths[game.id]).length)
-const invalidCount = computed(() => allGames.value.filter(game => !!store.invalidPaths[game.id]).length)
+const installedCount = computed(() => allGames.value.filter((game: GameInfo) => !!(store.customPaths[game.id] || store.gamePaths[game.id]) && !store.invalidPaths[game.id]).length)
+const invalidCount = computed(() => allGames.value.filter((game: GameInfo) => !!store.invalidPaths[game.id]).length)
 
 let removePathMigrationListener: (() => void) | null = null
 
@@ -500,6 +502,9 @@ function openLogsFolder() {
 .about-meta strong { color: var(--text-primary); }
 .app-page h3 { margin: 28px 0 12px; font-size: 20px; }
 .link-list { display: grid; gap: 7px; }
+.thanks-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; text-align: left; }
+.thanks-list button span { color: var(--text-tertiary); font-size: 11px; }
+
 .link-list button { width: fit-content; border: 0; background: none; color: var(--accent-cyan); cursor: pointer; font-size: 14px; }
 .settings-field { display: grid; gap: 9px; margin: 18px 0; color: var(--text-secondary); font-size: 13px; }
 .field-inline { display: flex; align-items: center; gap: 12px; min-width: 0; }

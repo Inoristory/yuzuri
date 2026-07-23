@@ -1,4 +1,5 @@
 import type { Company, GameAssets } from './game'
+import type { BackgroundFileItem } from './background'
 
 export interface LogEntry {
   timestamp: string
@@ -47,6 +48,8 @@ declare global {
     openFileDialog: () => Promise<string | null>
     openMediaDialog: () => Promise<string | null>
     getMediaUrl: (filePath: string) => Promise<string | null>
+    copyBackgroundFile: (fileUrl: string) => Promise<boolean>
+    saveBackgroundFile: (fileUrl: string) => Promise<boolean>
     openFolderDialog: () => Promise<string | null>
     scanFolderForExe: (gameId: string, folderPath: string) => Promise<string | null>
     saveSettings: (settings: string) => Promise<boolean>
@@ -68,8 +71,15 @@ declare global {
     onGameRuntimeStopped: (callback: (gameId: string) => void) => () => void
     killGame: (gameId: string, pid: number | null) => Promise<{ success: boolean }>
     getGameAssets: (gameId: string) => Promise<GameAssets | null>
+    getCustomBackgrounds: () => Promise<BackgroundFileItem[]>
+    importCustomBackground: () => Promise<{ fileName: string; filePath: string } | null>
+    deleteCustomBackground: (filename: string) => Promise<boolean>
+    getBackgroundFileUrl: (filename: string) => Promise<string | null>
     getAppLogs: (limit?: number) => Promise<LogEntry[]>
     onLogEntry: (callback: (entry: LogEntry) => void) => () => void
+    getGameSettings: (gameId: string) => Promise<Record<string, unknown> | null>
+    setGameSetting: (gameId: string, key: string, value: unknown) => Promise<boolean>
+    clearSettingsRegistryCache: () => Promise<void>
     getDiskSpace: (dirPath: string) => Promise<{ free: number; total: number }>
     pauseDownload: () => Promise<boolean>
     resumeDownload: () => Promise<boolean>
